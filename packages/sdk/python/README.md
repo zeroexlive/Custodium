@@ -1,15 +1,36 @@
-# Custodium Python SDK — Planned (Phase 0)
+# Custodium Python SDK
 
-No SDK is implemented yet. This directory is a Phase 0 placeholder.
+Installable server-to-server client for the Custodium WaaS API
+(Phase 17). Stdlib only; Python ≥ 3.11.
 
-When implemented, the SDK will:
+```bash
+pip install ./packages/sdk/python   # or from a built wheel/sdist
+```
 
-- Target the OpenAPI contract in `packages/contracts/openapi/` (itself
-  not yet published).
-- Authenticate server-to-server requests with the platform's
-  **HMAC-SHA256** scheme — API key ID + method + canonical path/query +
-  body digest + timestamp + unique nonce, verified server-side with
-  replay protection. See the Phase 0 authentication / API-credential
-  design in `docs/api/authentication.md`.
-- Never embed API secrets in browser-executed code, and never send
-  secrets in query parameters.
+```python
+from custodium_sdk import CustodiumClient, verify_webhook
+
+client = CustodiumClient(
+    "https://api.custodium.example/api/v1",
+    api_key_id="ck_…",          # from the console
+    api_secret="…",             # shown once; keep server-side only
+)
+print(client.whoami())
+withdrawal = client.create_withdrawal(
+    wallet_id="…", network="ethereum", asset_id="…",
+    destination_address="0x…", amount="250000",  # integer base units
+)
+```
+
+- HMAC-SHA256 canonical signing matches
+  `docs/api/hmac-test-vectors.md` (verified in tests).
+- Amounts are integer base-unit **strings**; floats are refused.
+- Retries only for idempotent requests (GET or an idempotency key),
+  on 429/5xx/transport errors with backoff; fresh nonce per attempt.
+- Errors: `AuthenticationError`, `NotFoundError`, `ConflictError`,
+  `ValidationError`, `RateLimitError`, `ServerError`, each with
+  `status`, `detail`, `correlation_id`.
+- `verify_webhook(secret, signature_header, raw_body)` verifies
+  `WaaS-Signature` deliveries against the raw bytes.
+- The SDK holds no custody keys and cannot sign chain transactions.
+  Production signing remains gated off platform-side.
