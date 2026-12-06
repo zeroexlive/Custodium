@@ -103,11 +103,25 @@ def execute_transfer(
     amount: int,
     idempotency_key: str,
     factories: Factories = DEFAULT_FACTORIES,
+    authorization=None,
+    authorize=None,
 ):
     """Run the family pipeline for one transfer; returns the
     chain transaction row. Shared by withdrawal dispatch
     (Phase 9) and sweeps (Phase 10) so both inherit identical
     chain safety (blacklist, signer gates, reservations)."""
+    # Launch gate: mainnet transfers require explicitly enabled,
+    # active asset+network records. Testnet/sandbox pipelines run
+    # with doubles; production signing remains separately gated.
+    environment = getattr(getattr(wallet, "project", None), "environment", "")
+    if not network.is_testnet and environment != "sandbox" and (
+        not asset.withdrawal_enabled
+        or asset.operational_status != "active"
+        or network.operational_status != "active"
+    ):
+        raise ValueError(
+            "mainnet transfer refused: asset/network not enabled and active"
+        )
     # Gas station preflight: a non-native transfer from a wallet
     # below the station threshold defers here (GasTopUpPending)
     # after broadcasting a native top-up from the funding wallet.
@@ -119,6 +133,7 @@ def execute_transfer(
         asset=asset,
         operation_key=idempotency_key,
         factories=factories,
+        authorize=authorize,
     )
     family = family_of(network)
     provider = factories.provider(network)
@@ -130,6 +145,8 @@ def execute_transfer(
         "amount": amount,
         "idempotency_key": idempotency_key,
         "provider": provider,
+        "authorization": authorization,
+        "authorize": authorize,
     }
     if family == "evm":
         return evm_service.execute_withdrawal(signer=factories.ecdsa_signer(), **kwargs)
@@ -140,7 +157,7 @@ def execute_transfer(
     return ton_service.execute_withdrawal(signer=factories.ed25519_signer(), **kwargs)
 
 
-def execute(request, *, factories: Factories = DEFAULT_FACTORIES):
+def execute(request, *, factories: Factories = DEFAULT_FACTORIES, authorize=None):
     """Run the family pipeline for an approved withdrawal
     request; returns the chain transaction row."""
     return execute_transfer(
@@ -151,6 +168,12 @@ def execute(request, *, factories: Factories = DEFAULT_FACTORIES):
         amount=int(request.amount),
         idempotency_key=f"wd:{request.id}",
         factories=factories,
+        authorization=(
+            {"intent": request.bound_intent,
+             "approvals": request.approval_bundle}
+            if getattr(request, "bound_intent", None) else None
+        ),
+        authorize=authorize,
     )
 
 

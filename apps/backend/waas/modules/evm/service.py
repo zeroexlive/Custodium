@@ -24,11 +24,21 @@ opens.
 
 from __future__ import annotations
 
+import hashlib
+
 from django.db import transaction
 
 from waas.modules.assets.models import Asset
 from waas.modules.blacklist import services as blacklist_services
 from waas.modules.ledger import services as ledger_services
+from waas.modules.mpcsigner.authorized import (
+    AuthorizationError,
+    PreparedTransfer,
+    asset_identity,
+)
+from waas.modules.mpcsigner.authorized import (
+    sign_digest as authorized_sign_digest,
+)
 from waas.modules.networks.models import BlockchainNetwork
 from waas.modules.wallets.models import Address, Wallet
 from waas.modules.wallets.services import record_derived_address
@@ -87,6 +97,8 @@ def execute_withdrawal(
     idempotency_key: str,
     signer: SignerPort,
     provider: EvmProvider,
+    authorization=None,
+    authorize=None,
 ) -> EvmTransaction:
     """Run the withdrawal pipeline up to broadcast. Confirmation is
     a separate step (`confirm_transaction`) so callers can poll.
@@ -215,9 +227,24 @@ def execute_withdrawal(
         )
 
         # -- sign ---------------------------------------------------
+        prepared = PreparedTransfer(
+            network=network.slug, asset_id=asset_identity(asset),
+            fee_asset_id=f"{network.slug}:native",
+            source_address=from_address, destination_address=to_address,
+            destination_aliases=(destination,),
+            amount=amount, fee_bound=gas_limit * max_fee,
+            signing_payload_hash=sighash.hex(),
+            payload_hash=hashlib.sha256(unsigned.signing_payload()).hexdigest(),
+            nonce_or_sequence=str(nonce),
+        )
         try:
             public_key = signer.wallet_public_key(wallet)
-            r, s = signer.sign_digest(wallet, sighash)
+            r, s = authorized_sign_digest(
+                signer, wallet, sighash, prepared,
+                authorization=authorization, authorize=authorize,
+            )
+        except AuthorizationError as exc:
+            return _fail(tx, f"authorization refused: {exc}", release=True)
         except SigningUnavailable as exc:
             return _fail(tx, f"signing unavailable: {exc}", release=True)
         recovery_id = keys.find_recovery_id(sighash, r, s, public_key)
