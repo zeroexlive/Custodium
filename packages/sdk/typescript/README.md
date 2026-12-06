@@ -1,16 +1,29 @@
-# Custodium TypeScript SDK — Planned (Phase 0)
+# Custodium TypeScript SDK
 
-No SDK is implemented yet. This directory is a Phase 0 placeholder.
+Server-side client for the Custodium WaaS API (Phase 17). Node ≥ 20.
+Never ship API secrets to browsers.
 
-When implemented, the SDK will:
+```bash
+npm install ./packages/sdk/typescript   # after `npm run build`
+```
 
-- Target the OpenAPI contract in `packages/contracts/openapi/` (itself
-  not yet published), with types generated from that specification
-  where practical.
-- Authenticate server-to-server requests with the platform's
-  **HMAC-SHA256** scheme — API key ID + method + canonical path/query +
-  body digest + timestamp + unique nonce, verified server-side with
-  replay protection. See the Phase 0 authentication / API-credential
-  design in `docs/api/authentication.md`.
-- Be for server-side use with API credentials; dashboard sessions use
-  secure cookies instead, and API secrets must never ship to browsers.
+```ts
+import { CustodiumClient, verifyWebhook } from '@custodium/sdk'
+
+const client = new CustodiumClient({
+  baseUrl: 'https://api.custodium.example/api/v1',
+  apiKeyId: 'ck_…',
+  apiSecret: '…', // shown once; server-side only
+})
+const withdrawal = await client.createWithdrawal({
+  wallet_id: '…', network: 'ethereum', asset_id: '…',
+  destination_address: '0x…',
+  amount: '250000', // integer base units — string, never Number
+})
+```
+
+HMAC canonical signing matches `docs/api/hmac-test-vectors.md`;
+retries only for idempotent requests; typed error taxonomy with
+correlation ids; `verifyWebhook` checks `WaaS-Signature` over raw
+bytes. No custody keys, no chain signing. Production signing
+remains gated off platform-side.
