@@ -5,7 +5,7 @@ approval decision. Statuses are updated only with evidence; the
 approval itself is a separate, named, dated, written decision by
 the owner (last row). Current verdict: **NOT Production Approved.**
 
-Updated: 2026-11-13 (production-readiness pass).
+Updated: 2026-12-06 (CI evidence refresh; historical engineering results retained).
 
 ## Engineering verification
 
@@ -21,7 +21,8 @@ Updated: 2026-11-13 (production-readiness pass).
 | SBOMs produced | ✅ Closed 2026-11-13 | `docs/security/sbom/`: backend (CycloneDX), dashboard (CycloneDX), MPC workspace (cargo metadata graph) |
 | SSRF socket-level DNS pinning (resolver + webhooks) | ✅ Closed 2026-11-13 | `waas/common/http_pinning.py`; validated IP is the connected IP, hostname preserved for Host/SNI/cert; unit + resolver-path tests |
 | Solana priority fees | ✅ Closed 2026-11-13 | Median of recent prioritization fees, hard cap 500k micro-lamports/CU, ComputeBudget instruction prepended; graceful zero when the cluster reports none |
-| CI green on `main` | ⚠️ Unverifiable here | Workflow exists (added by the owner via web UI); run results are not visible through the connected tooling — confirm in the GitHub UI |
+| CI green on audited `main` revision | ✅ Verified 2026-12-06 | [Run 43584821527](https://github.com/zeroexlive/Custodium/actions/runs/43584821527), commit `12a5a87c5c17174bd7fa7f540ab58c70b028188d`: backend, dashboard and MPC workspace jobs successful. Not a production approval. |
+| Recurring PostgreSQL CI, current revision | ❌ Open | Current CI uses testing settings, which explicitly select SQLite; historical PostgreSQL run above is not continuous verification. |
 
 ## External evidence (owner actions — cannot be produced in-repo)
 
