@@ -74,7 +74,7 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
 | 9 | Financial Operations (deposits, withdrawals, ledger, webhooks) | Implemented — merged to `main` 2026-11-12 (PR #10, merge `4eacf6a`); live-testnet soak NOT done (egress; see history) |
 | 10 | Sweeping & Treasury | Implemented — merged to `main` 2026-11-12 (PR #11, merge `0a7b7fb`); live tenant-endpoint interop NOT verified (egress; see history) |
 | 11 | SaaS Product Completion | Implemented — merged to `main` 2026-11-12 (PR #12, merge `824ddd7`); live webhook delivery NOT verified (egress; see history) |
-| 12 | Hardening & Production Preparation | Preparation scope implemented — merged to `main` 2026-11-12 (PR #13, merge `878fa4f`). **Custodium is NOT Production Approved** (independent review/pentest/legal/soaks open; see history) |
+| 12 | Hardening & Production Preparation | Preparation scope implemented — merged to `main` 2026-11-12 (PR #13, merge `878fa4f`). **Custodium is NOT Production Approved** (independent review/pentest/legal/soaks open; see history); CI on `12a5a87` verified via GitHub Actions 2026-12-06; current PostgreSQL CI coverage remains open |
 
 ## Environment notes (this dev VM, 2026-11-12)
 
@@ -1561,3 +1561,10 @@ a separate written approval decision; neither exists.
   console backends only — production mail transport is deployment
   configuration, and failure is reported, never hidden). Status
   unchanged: NOT Production Approved.
+
+
+### 2026-12-06 — Initial technical audit / CI evidence refresh
+- Reviewed repository tree, recent commits, selected signer, financial, wallet provisioning, identity, authentication and configuration files, plus readiness records. Scope was targeted static inspection, not an exhaustive audit.
+- Verified GitHub Actions run 43584821527 against main commit `12a5a87c5c17174bd7fa7f540ab58c70b028188d`: backend `uv run ruff check .`, Django testing-settings check and `uv run pytest`; dashboard typecheck, tests and build; MPC `cargo test --workspace` all reported success. These are recorded CI results, not locally rerun commands. Current CI uses SQLite testing settings; historical PostgreSQL results are not continuous verification.
+- Documentation-only changes: refresh CI evidence and correct stale README descriptions where applicable. No runtime/security controls changed. No production sign-off.
+- Local git clone failed due to DNS/network restrictions. No local test suite, live-chain, penetration test, dependency audit or independent crypto review was performed. Keep signer gate closed for real-value custody. Next steps: repeatable PostgreSQL CI, dependency checks, review and hardening of signing authorization/transport, funded chain tests and operational drills. Detailed security findings should be handled privately.

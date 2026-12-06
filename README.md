@@ -30,8 +30,8 @@ console — behind HMAC-authenticated REST APIs.
 - **Threshold cryptography, honestly gated** — MPC key management built on
   evaluated Rust implementations (CGGMP-family threshold ECDSA, FROST
   Ed25519). The Django tier never holds key material and can never sign
-  unilaterally; only fail-closed signer adapters ship until the independent
-  review lands.
+  unilaterally; a real threshold signer service exists, but activation remains default-off
+  pending independent review.
 - **Double-entry custody ledger** — exact integer amounts (no floats),
   append-only journal enforced at the model *and* database level,
   journal-backed reservations, and continuous reconciliation with
@@ -234,10 +234,10 @@ with Swagger UI at `/api/v1/docs` in development.
 ## Testing
 
 ```bash
-# Backend — 167 passed, 1 skipped (PostgreSQL-only wei-scale case)
+# Backend — see AGENTS.md and CI for revision-specific results
 cd apps/backend && uv run pytest && uv run ruff check .
 
-# MPC evaluation harness — 16 passed
+# MPC workspace — evaluation and signer service tests
 cd services/mpc && cargo test --workspace
 
 # Dashboard — typecheck + unit tests + production build
@@ -273,7 +273,7 @@ rather than a public issue.
 ```text
 apps/backend/     Django + Ninja API (modular monolith, waas/modules/*)
 apps/dashboard/   Vue 3 SaaS console
-services/mpc/     Rust MPC workspace (evaluation harness + fail-closed skeleton)
+services/mpc/     Rust MPC workspace (evaluation harness + gated signer service)
 docs/             PRD, architecture, ADRs, API specs, chain records, runbooks
 tests/            Cross-cutting test material
 scripts/          Developer/operator scripts
