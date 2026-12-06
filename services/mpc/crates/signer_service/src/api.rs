@@ -45,10 +45,7 @@ fn authorized(headers: &HeaderMap, token: &str) -> bool {
 }
 
 fn fail(status: StatusCode, message: impl Into<String>) -> (StatusCode, Json<serde_json::Value>) {
-    (
-        status,
-        Json(serde_json::json!({"error": message.into()})),
-    )
+    (status, Json(serde_json::json!({"error": message.into()})))
 }
 
 async fn healthz(State(node): State<Arc<Node>>) -> Json<serde_json::Value> {

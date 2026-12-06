@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from ninja import NinjaAPI, Router
+from ninja.errors import HttpError as _HttpError
+from ninja.errors import ValidationError as _NinjaValidationError
 
 from waas.api.authentication import AnyAuth, DashboardAuth
 from waas.modules.addressbook.api.router import router as addressbook_router
@@ -30,6 +32,30 @@ from waas.modules.webhooks.api.router import router as webhooks_router
 # them. If cookie-based dashboard sessions are introduced, they must be
 # served with CSRF protection (see docs/api/authentication.md).
 api = NinjaAPI(title="Custodium WaaS API", version="1.0.0")
+
+
+# Consistent error shape: {"detail": ..., "correlation_id": ...}
+# (Phase 13). Clients already read "detail"; correlation_id is additive.
+
+
+@api.exception_handler(_HttpError)
+def _http_error_handler(request, exc):
+    return api.create_response(
+        request,
+        {"detail": exc.message,
+         "correlation_id": getattr(request, "correlation_id", None)},
+        status=exc.status_code,
+    )
+
+
+@api.exception_handler(_NinjaValidationError)
+def _validation_error_handler(request, exc):
+    return api.create_response(
+        request,
+        {"detail": exc.errors,
+         "correlation_id": getattr(request, "correlation_id", None)},
+        status=422,
+    )
 
 api.add_router("", identity_router)
 api.add_router("", organizations_router)

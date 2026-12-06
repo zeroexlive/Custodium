@@ -19,8 +19,7 @@ use sha2::Sha256;
 use crate::node::{ecdsa_share_name, meta_name, Node, AUX_NAME};
 use crate::{err, SvcResult};
 
-type AuxMsg =
-    cggmp24::key_refresh::msg::Msg<Sha256, cggmp24::security_level::SecurityLevel128>;
+type AuxMsg = cggmp24::key_refresh::msg::Msg<Sha256, cggmp24::security_level::SecurityLevel128>;
 type KeygenMsg = cggmp24::keygen::msg::threshold::Msg<
     Secp256k1,
     cggmp24::security_level::SecurityLevel128,
@@ -102,7 +101,8 @@ pub async fn run_ecdsa_keygen(
         "n": node.config.n,
         "public_key": hex::encode(&public_key_sec1),
     });
-    node.store.save_public(&meta_name(key_id), &meta.to_string())?;
+    node.store
+        .save_public(&meta_name(key_id), &meta.to_string())?;
     Ok(meta)
 }
 
@@ -154,9 +154,7 @@ pub async fn run_ecdsa_sign(
 }
 
 /// SEC 1 uncompressed encoding of a secp256k1 point.
-fn sec1_uncompressed(
-    point: &generic_ec::NonZero<generic_ec::Point<Secp256k1>>,
-) -> Vec<u8> {
+fn sec1_uncompressed(point: &generic_ec::NonZero<generic_ec::Point<Secp256k1>>) -> Vec<u8> {
     use generic_ec::coords::{HasAffineX, HasAffineY};
     let mut out = Vec::with_capacity(65);
     out.push(0x04);

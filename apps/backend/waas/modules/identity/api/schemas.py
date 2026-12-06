@@ -6,8 +6,9 @@ from ninja import Schema
 class CustomerCreateIn(Schema):
     """Platform-admin customer creation. There is NO public
     registration: accounts are created only by the platform owner /
-    global administrators, who receive the generated temporary
-    password once and deliver it to the customer."""
+    global administrators. The customer receives an invitation /
+    activation link and sets their own password; no temporary
+    password is generated or emailed (Phase 13)."""
 
     email: str
     display_name: str | None = ""
@@ -26,6 +27,7 @@ class UserOut(Schema):
     totp_enabled: bool = False
     is_staff: bool = False
     is_superuser: bool = False
+    mfa_enrollment_required: bool = False
 
 
 class TotpCodeIn(Schema):
@@ -44,6 +46,7 @@ class AuthOut(Schema):
     access_token: str | None = None
     token: str | None = None
     requires_totp: bool = False
+    mfa_enrollment_required: bool = False
     mfa_token: str | None = None
     user: UserOut
 
@@ -64,6 +67,7 @@ class PasswordResetConfirmIn(Schema):
 class DetailOut(Schema):
     detail: str
     reset_token: str | None = None
+    activation_token: str | None = None
 
 
 def user_out(user: object) -> dict:
@@ -75,4 +79,23 @@ def user_out(user: object) -> dict:
         "totp_enabled": bool(user.totp_enabled),  # type: ignore[attr-defined]
         "is_staff": bool(getattr(user, "is_staff", False)),  # type: ignore[attr-defined]
         "is_superuser": bool(getattr(user, "is_superuser", False)),  # type: ignore[attr-defined]
+        "mfa_enrollment_required": bool(
+            (getattr(user, "is_staff", False) or getattr(user, "is_superuser", False))
+            and not getattr(user, "totp_enabled", False)
+        ),
     }
+
+
+class ActivateIn(Schema):
+    token: str
+    new_password: str
+
+
+class PasswordChangeIn(Schema):
+    current_password: str
+    new_password: str
+
+
+class StepUpIn(Schema):
+    password: str
+    totp_code: str | None = None

@@ -106,7 +106,13 @@ def test_platform_entries_require_staff_and_apply_globally(client: Client, seede
     )
     assert resp.status_code == 403  # not staff
 
-    staff = User.objects.create_user(email="ops@example.com", password="x", is_staff=True)
+    import pyotp as _pyotp
+
+    from waas.security.secret_management.crypto import encrypt_secret as _enc
+    staff = User.objects.create_user(
+        email="ops@example.com", password="Str0ng!Passw0rd", is_staff=True,
+        totp_enabled=True,
+        totp_secret_ciphertext=_enc(_pyotp.random_base32()))
     from waas.modules.identity.models import DashboardToken
 
     _, staff_token = DashboardToken.issue(staff)

@@ -86,7 +86,7 @@ class UsedNonce(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     api_key = models.ForeignKey(ApiKey, on_delete=models.CASCADE, related_name="used_nonces")
     nonce = models.CharField(max_length=128)
-    used_at = models.DateTimeField(default=timezone.now)
+    used_at = models.DateTimeField(default=timezone.now, db_index=True)
 
     class Meta:
         db_table = "api_credentials_used_nonce"

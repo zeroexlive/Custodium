@@ -21,11 +21,31 @@ from waas.modules.identity.models import DashboardToken
 from waas.security.hmac.signing import verify as hmac_verify
 from waas.security.secret_management.crypto import decrypt_secret
 
+# Staff/superuser accounts without TOTP may only reach identity
+# self-service (enrolment) until MFA is enabled (Phase 13).
+_MFA_ENROLLMENT_PATHS = {
+    "/api/v1/me",
+    "/api/v1/auth/2fa/setup",
+    "/api/v1/auth/2fa/enable",
+    "/api/v1/auth/logout",
+    "/api/v1/auth/step-up",
+    "/api/v1/auth/password/change",
+    "/api/v1/auth/sessions",
+}
+
 
 class DashboardAuth(HttpBearer):
     def authenticate(self, request: Any, token: str) -> Any | None:
         user = DashboardToken.resolve(token)
         if user is None:
+            return None
+        if (
+            getattr(settings, "MFA_REQUIRED_FOR_STAFF", True)
+            and (user.is_staff or user.is_superuser)
+            and not user.totp_enabled
+            and request.path not in _MFA_ENROLLMENT_PATHS
+            and not request.path.startswith("/api/v1/auth/sessions/")
+        ):
             return None
         request.actor = user
         request.dashboard_token = token
@@ -42,6 +62,8 @@ class HMACAuth:
         nonce = request.headers.get("X-Nonce")
         if not all([key_id, signature, timestamp, nonce]):
             return None
+        if not (8 <= len(nonce) <= 128):
+            return None
         try:
             ts = int(timestamp)
         except (TypeError, ValueError):
@@ -55,8 +77,9 @@ class HMACAuth:
         if not api_key.is_usable:
             return None
         if api_key.ip_allowlist:
-            remote = request.META.get("REMOTE_ADDR", "")
-            if remote not in api_key.ip_allowlist:
+            from waas.common.client_ip import client_ip, ip_allowed
+
+            if not ip_allowed(client_ip(request), list(api_key.ip_allowlist)):
                 return None
         secret = decrypt_secret(api_key.secret_ciphertext)
         path_with_query = request.get_full_path()

@@ -69,6 +69,9 @@ class DashboardToken(models.Model):
     expires_at = models.DateTimeField()
     revoked_at = models.DateTimeField(null=True, blank=True)
     last_used_at = models.DateTimeField(null=True, blank=True)
+    # Last step-up authentication (password + TOTP where enabled);
+    # sensitive actions require it to be recent.
+    step_up_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         db_table = "identity_dashboard_token"
@@ -106,6 +109,7 @@ class OneTimeToken(models.Model):
     class Purpose(models.TextChoices):
         EMAIL_VERIFICATION = "email_verification", "Email verification"
         PASSWORD_RESET = "password_reset", "Password reset"
+        ACTIVATION = "activation", "Account activation"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="one_time_tokens")
@@ -132,13 +136,30 @@ class OneTimeToken(models.Model):
         return token, raw
 
     @classmethod
+    def peek(cls, raw: str, purpose: str) -> User | None:
+        """Resolve without consuming (validate inputs first, so a
+        rejected password does not burn the token)."""
+        token = (
+            cls.objects.select_related("user")
+            .filter(purpose=purpose, token_hash=_hash_token(raw),
+                    used_at__isnull=True, expires_at__gt=timezone.now())
+            .first()
+        )
+        return token.user if token else None
+
+    @classmethod
     def consume(cls, raw: str, purpose: str) -> User | None:
-        try:
-            token = cls.objects.select_related("user").get(purpose=purpose, token_hash=_hash_token(raw))
-        except cls.DoesNotExist:
+        """Atomically consume: exactly one caller wins, even under
+        concurrent requests (conditional UPDATE, no read-then-write
+        race)."""
+        now = timezone.now()
+        updated = cls.objects.filter(
+            purpose=purpose, token_hash=_hash_token(raw),
+            used_at__isnull=True, expires_at__gt=now,
+        ).update(used_at=now)
+        if updated != 1:
             return None
-        if token.used_at is not None or token.expires_at <= timezone.now():
-            return None
-        token.used_at = timezone.now()
-        token.save(update_fields=["used_at"])
+        token = cls.objects.select_related("user").get(
+            purpose=purpose, token_hash=_hash_token(raw)
+        )
         return token.user

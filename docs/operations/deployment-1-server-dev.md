@@ -90,8 +90,8 @@ issued.
 1. There is **no public registration**. Create the platform owner
    once with `manage.py createsuperuser`, sign in, and create
    customer accounts from the dashboard **Customers** page — each
-   customer receives a generated temporary password by email (and
-   shown to the admin once). Customers only ever sign in.
+   customer receives an invitation link by email and sets their
+   own password to activate (Phase 13).
 2. Create an **organization**, then a **project** (environment:
    `sandbox` for testnets).
 3. **API Keys → Create**: choose scopes (start with `read`,

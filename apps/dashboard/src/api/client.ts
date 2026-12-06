@@ -3,7 +3,7 @@ import type {
   BlacklistEntry, BlacklistScope, CustomerAccount, CustomerCreated, DepositAddressRecord, DepositPolicy, Network, Organization, Project,
   GasStation, GasTopUp, StaticSweepDestination, SweepPolicy, TotpEnabled, TotpSetup,
   ProjectBalances, Sweep, SweepDestinationEndpoint, SweepEndpointHistoryRow, TransactionLookup, DepositRecord, User, Wallet,
-  Invoice, OrgMember, Plan, UsageSnapshot, WalletAddress, WalletBalances,
+  Invoice, OrgMember, Plan, SessionInfo, UsageSnapshot, WalletAddress, WalletBalances,
   WebhookDelivery, WebhookEndpoint, WebhookEndpointCreated, WithdrawalPolicy, WithdrawalRequest,
 } from './types'
 
@@ -69,6 +69,25 @@ export const api = {
   totpSetup: () => request<TotpSetup>('POST', '/auth/2fa/setup'),
   totpEnable: (code: string) => request<TotpEnabled>('POST', '/auth/2fa/enable', { code }),
   totpDisable: (code: string) => request<{ detail: string }>('POST', '/auth/2fa/disable', { code }),
+
+  // Account recovery / activation / sessions (Phase 13). Reset and
+  // activation tokens arrive by email link; the API response to a
+  // reset request is deliberately generic.
+  requestPasswordReset: (email: string) =>
+    request<{ detail: string }>('POST', '/auth/password-reset/request', { email }),
+  confirmPasswordReset: (token: string, newPassword: string) =>
+    request<{ detail: string }>('POST', '/auth/password-reset/confirm', { token, new_password: newPassword }),
+  activateAccount: (token: string, newPassword: string) =>
+    request<{ detail: string }>('POST', '/auth/activate', { token, new_password: newPassword }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ detail: string }>('POST', '/auth/password/change',
+      { current_password: currentPassword, new_password: newPassword }),
+  stepUp: (password: string, totpCode?: string) =>
+    request<{ detail: string }>('POST', '/auth/step-up', { password, totp_code: totpCode ?? null }),
+  listSessions: async (): Promise<SessionInfo[]> =>
+    listOf(await request<SessionInfo[] | { items: SessionInfo[] }>('GET', '/auth/sessions')),
+  revokeSession: (id: string) =>
+    request<{ detail: string }>('DELETE', `/auth/sessions/${encodeURIComponent(id)}`),
 
   // Organizations & projects
   listOrganizations: async (): Promise<Organization[]> => listOf(await request<Organization[] | { items: Organization[] }>('GET', '/organizations')),
@@ -142,6 +161,13 @@ export const api = {
     listOf(await request<CustomerAccount[] | { items: CustomerAccount[] }>('GET', '/admin/customers')),
   createCustomer: (payload: { email: string; display_name?: string }) =>
     request<CustomerCreated>('POST', '/admin/customers', payload),
+  resendInvitation: (id: string) =>
+    request<{ detail: string; invitation_email_sent: boolean }>(
+      'POST', `/admin/customers/${encodeURIComponent(id)}/resend-invitation`),
+  disableCustomer: (id: string) =>
+    request<{ detail: string }>('POST', `/admin/customers/${encodeURIComponent(id)}/disable`),
+  enableCustomer: (id: string) =>
+    request<{ detail: string }>('POST', `/admin/customers/${encodeURIComponent(id)}/enable`),
 
   // Balances — integer base-unit strings, displayed raw by the views.
   getProjectBalances: (projectId: string) =>

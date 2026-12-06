@@ -150,11 +150,36 @@ describe('access control + UID workflow endpoints (client)', () => {
   })
 
   it('createCustomer posts to the admin endpoint', async () => {
-    const fetchMock = captureFetch({ temporary_password: 'Temp!234', credentials_email_sent: true })
+    const fetchMock = captureFetch({ invitation_email_sent: true })
     const result = await api.createCustomer({ email: 'c@example.com', display_name: 'C' })
     const [url] = lastCall(fetchMock)
     expect(url).toBe('/api/v1/admin/customers')
-    expect(result.temporary_password).toBe('Temp!234')
-    expect(result.credentials_email_sent).toBe(true)
+    expect(result.invitation_email_sent).toBe(true)
+  })
+
+  it('password reset, activation, password change and sessions (Phase 13)', async () => {
+    let fetchMock = captureFetch({ detail: 'ok' })
+    await api.requestPasswordReset('c@example.com')
+    expect(lastCall(fetchMock)[0]).toBe('/api/v1/auth/password-reset/request')
+
+    fetchMock = captureFetch({ detail: 'ok' })
+    await api.confirmPasswordReset('tok', 'N3w!Password1')
+    expect(lastCall(fetchMock)[0]).toBe('/api/v1/auth/password-reset/confirm')
+    expect(JSON.parse(String(lastCall(fetchMock)[1].body))).toEqual(
+      { token: 'tok', new_password: 'N3w!Password1' })
+
+    fetchMock = captureFetch({ detail: 'ok' })
+    await api.activateAccount('tok', 'My0wn!Password1')
+    expect(lastCall(fetchMock)[0]).toBe('/api/v1/auth/activate')
+
+    fetchMock = captureFetch({ items: [{ id: 's1', current: true }] })
+    const sessions = await api.listSessions()
+    expect(lastCall(fetchMock)[0]).toBe('/api/v1/auth/sessions')
+    expect(sessions[0]?.current).toBe(true)
+
+    fetchMock = captureFetch({ detail: 'ok' })
+    await api.revokeSession('s1')
+    expect(lastCall(fetchMock)[0]).toBe('/api/v1/auth/sessions/s1')
+    expect(lastCall(fetchMock)[1].method).toBe('DELETE')
   })
 })

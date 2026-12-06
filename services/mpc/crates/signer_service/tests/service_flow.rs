@@ -7,7 +7,7 @@
 //! full node-set restart proves share persistence.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use custodium_signer_service::api;
@@ -23,6 +23,7 @@ const FROST_PORTS: [u16; 3] = [18411, 18412, 18413];
 const ECDSA_PORTS: [u16; 3] = [18421, 18422, 18423];
 
 struct TestCluster {
+    #[allow(dead_code)] // retained for failure debugging / cleanup
     root: PathBuf,
     handles: Vec<tokio::task::JoinHandle<()>>,
 }
@@ -33,8 +34,11 @@ fn store_key(i: u16) -> String {
     format!("{byte:02x}").repeat(32)
 }
 
-async fn start_cluster(root: &PathBuf, ports: [u16; 3]) -> TestCluster {
-    let peers: Vec<String> = ports.iter().map(|p| format!("http://127.0.0.1:{p}")).collect();
+async fn start_cluster(root: &Path, ports: [u16; 3]) -> TestCluster {
+    let peers: Vec<String> = ports
+        .iter()
+        .map(|p| format!("http://127.0.0.1:{p}"))
+        .collect();
     let mut handles = Vec::new();
     for i in 0..3u16 {
         let dir = root.join(format!("node{i}"));
@@ -62,7 +66,7 @@ async fn start_cluster(root: &PathBuf, ports: [u16; 3]) -> TestCluster {
         }));
     }
     TestCluster {
-        root: root.clone(),
+        root: root.to_path_buf(),
         handles,
     }
 }
@@ -149,10 +153,8 @@ fn verify_zebra(group_key: &[u8], signature: &[u8], message: &[u8]) {
         <[u8; 32]>::try_from(group_key).expect("32-byte key"),
     )
     .expect("valid key");
-    let sig = ed25519_zebra::Signature::try_from(
-        <[u8; 64]>::try_from(signature).expect("64-byte signature"),
-    )
-    .expect("valid signature");
+    let sig =
+        ed25519_zebra::Signature::from(<[u8; 64]>::try_from(signature).expect("64-byte signature"));
     assert!(vk.verify(&sig, message).is_ok(), "zebra must verify");
 }
 
@@ -168,9 +170,9 @@ async fn ecdsa_keygen_sign_and_ecrecover() {
     // Sign the Phase 4 Sepolia native-transfer sighash; ecrecover
     // must return the group key's EVM address.
     let digest: [u8; 32] = [
-        0xf5, 0x91, 0xbd, 0x8f, 0x35, 0xee, 0xac, 0xa1, 0x77, 0xbf, 0x38, 0x28, 0xc7,
-        0x27, 0x90, 0xab, 0x67, 0x0b, 0x38, 0x81, 0x38, 0x56, 0xfd, 0x20, 0xf4, 0xbc,
-        0x97, 0x62, 0x6f, 0x3b, 0x8f, 0x5d,
+        0xf5, 0x91, 0xbd, 0x8f, 0x35, 0xee, 0xac, 0xa1, 0x77, 0xbf, 0x38, 0x28, 0xc7, 0x27, 0x90,
+        0xab, 0x67, 0x0b, 0x38, 0x81, 0x38, 0x56, 0xfd, 0x20, 0xf4, 0xbc, 0x97, 0x62, 0x6f, 0x3b,
+        0x8f, 0x5d,
     ];
     let resp = client()
         .post(format!(

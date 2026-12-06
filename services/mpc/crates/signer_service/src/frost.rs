@@ -13,9 +13,9 @@
 
 use std::collections::BTreeMap;
 
-use frost_ed25519 as frost;
 use frost::keys::{KeyPackage, PublicKeyPackage};
 use frost::{Identifier, SigningPackage};
+use frost_ed25519 as frost;
 use rand::rngs::OsRng;
 
 use crate::node::{frost_pub_name, frost_share_name, meta_name, Node};
@@ -33,11 +33,7 @@ struct Collector<'a> {
 }
 
 impl<'a> Collector<'a> {
-    async fn take(
-        &mut self,
-        kind: &str,
-        count: usize,
-    ) -> SvcResult<Vec<(u16, serde_json::Value)>> {
+    async fn take(&mut self, kind: &str, count: usize) -> SvcResult<Vec<(u16, serde_json::Value)>> {
         let mut out: Vec<(u16, serde_json::Value)> = Vec::new();
         let mut i = 0;
         while i < self.stash.len() {
@@ -81,11 +77,10 @@ pub async fn run_frost_keygen(
         bus: &mut bus,
         stash: Vec::new(),
     };
-    let mut rng = OsRng;
+    let rng = OsRng;
 
     // Round 1: broadcast my package, collect everyone else's.
-    let (round1_secret, my_r1) =
-        frost::keys::dkg::part1(me, n, t, &mut rng).map_err(err)?;
+    let (round1_secret, my_r1) = frost::keys::dkg::part1(me, n, t, rng).map_err(err)?;
     collector
         .bus
         .broadcast("r1", serde_json::to_value(&my_r1).map_err(err)?)
@@ -114,8 +109,7 @@ pub async fn run_frost_keygen(
             .send_to(to, "r2", serde_json::to_value(package).map_err(err)?)
             .await?;
     }
-    let mut round2_inbox: BTreeMap<Identifier, frost::keys::dkg::round2::Package> =
-        BTreeMap::new();
+    let mut round2_inbox: BTreeMap<Identifier, frost::keys::dkg::round2::Package> = BTreeMap::new();
     for (from, payload) in collector.take("r2", (n - 1) as usize).await? {
         round2_inbox.insert(
             identifier(from)?,
@@ -125,8 +119,7 @@ pub async fn run_frost_keygen(
 
     // Round 3: finalise my key package.
     let (key_package, pubkey_package) =
-        frost::keys::dkg::part3(&round2_secret, &round1_packages, &round2_inbox)
-            .map_err(err)?;
+        frost::keys::dkg::part3(&round2_secret, &round1_packages, &round2_inbox).map_err(err)?;
     node.store.save_secret(
         &frost_share_name(key_id),
         &serde_json::to_vec(&key_package).map_err(err)?,
@@ -135,10 +128,7 @@ pub async fn run_frost_keygen(
         &frost_pub_name(key_id),
         &serde_json::to_string(&pubkey_package).map_err(err)?,
     )?;
-    let public_key = pubkey_package
-        .verifying_key()
-        .serialize()
-        .map_err(err)?;
+    let public_key = pubkey_package.verifying_key().serialize().map_err(err)?;
     let meta = serde_json::json!({
         "key_id": key_id,
         "curve": "ed25519",
@@ -171,8 +161,7 @@ pub async fn run_frost_sign(
         .store
         .load_public(&frost_pub_name(key_id))?
         .ok_or_else(|| format!("no FROST public package for key {key_id}"))?;
-    let pubkey_package: PublicKeyPackage =
-        serde_json::from_str(&pub_bytes).map_err(err)?;
+    let pubkey_package: PublicKeyPackage = serde_json::from_str(&pub_bytes).map_err(err)?;
 
     let session = format!("{group}:sign");
     let mut bus = FrostBus::new(node.net.clone(), &node.inboxes, session)?;
@@ -184,14 +173,12 @@ pub async fn run_frost_sign(
     let quorum = signers.len();
 
     // Round 1: broadcast my signing commitment within the quorum.
-    let (nonce, my_commitment) =
-        frost::round1::commit(key_package.signing_share(), &mut rng);
+    let (nonce, my_commitment) = frost::round1::commit(key_package.signing_share(), &mut rng);
     collector
         .bus
-        .broadcast("c1", serde_json::to_value(&my_commitment).map_err(err)?)
+        .broadcast("c1", serde_json::to_value(my_commitment).map_err(err)?)
         .await?;
-    let mut commitments: BTreeMap<Identifier, frost::round1::SigningCommitments> =
-        BTreeMap::new();
+    let mut commitments: BTreeMap<Identifier, frost::round1::SigningCommitments> = BTreeMap::new();
     commitments.insert(identifier(node.me())?, my_commitment);
     for (from, payload) in collector.take("c1", quorum - 1).await? {
         commitments.insert(
@@ -202,15 +189,14 @@ pub async fn run_frost_sign(
     let signing_package = SigningPackage::new(commitments, message);
 
     // Round 2: produce my signature share.
-    let my_share =
-        frost::round2::sign(&signing_package, &nonce, &key_package).map_err(err)?;
+    let my_share = frost::round2::sign(&signing_package, &nonce, &key_package).map_err(err)?;
     if !is_aggregator {
         collector
             .bus
             .send_to(
                 signers[0],
                 "s2",
-                serde_json::to_value(&my_share).map_err(err)?,
+                serde_json::to_value(my_share).map_err(err)?,
             )
             .await?;
         return Ok(serde_json::json!({}));
@@ -223,8 +209,7 @@ pub async fn run_frost_sign(
             serde_json::from_value(payload).map_err(err)?,
         );
     }
-    let signature =
-        frost::aggregate(&signing_package, &shares, &pubkey_package).map_err(err)?;
+    let signature = frost::aggregate(&signing_package, &shares, &pubkey_package).map_err(err)?;
     pubkey_package
         .verifying_key()
         .verify(message, &signature)

@@ -17,9 +17,15 @@ pytestmark = pytest.mark.django_db
 
 
 def _staff_token(email: str = "admin@example.com") -> tuple[object, str]:
-    from waas.modules.identity.models import DashboardToken, User
+    import pyotp
 
-    admin = User.objects.create_user(email=email, password=PASSWORD, is_staff=True)
+    from waas.modules.identity.models import DashboardToken, User
+    from waas.security.secret_management.crypto import encrypt_secret
+
+    admin = User.objects.create_user(
+        email=email, password=PASSWORD, is_staff=True, totp_enabled=True,
+        totp_secret_ciphertext=encrypt_secret(pyotp.random_base32()),
+    )
     _, raw = DashboardToken.issue(admin)
     return admin, raw
 
@@ -107,20 +113,29 @@ def test_only_platform_admins_create_customers(client: Client) -> None:
     body = created.json()
     assert body["email"] == "customer@example.com"
     assert body["is_email_verified"] is True
-    temporary_password = body["temporary_password"]
-    assert temporary_password
-
-    # Credentials were emailed to the customer (locmem backend).
-    assert body["credentials_email_sent"] is True
+    # Phase 13: invitation/activation, no temporary password anywhere.
+    assert "temporary_password" not in body
+    assert body["invitation_email_sent"] is True
     assert len(mail.outbox) == 1
     assert mail.outbox[0].to == ["customer@example.com"]
-    assert temporary_password in mail.outbox[0].body
+    assert "/activate?token=" in mail.outbox[0].body
 
-    # The customer can log in with the delivered credentials — and
-    # only log in; account creation stays admin-only.
+    # Cannot log in before activation; activation sets own password.
+    assert client.post(
+        "/api/v1/auth/login",
+        data=json.dumps({"email": "customer@example.com", "password": "whatever12345"}),
+        content_type="application/json",
+    ).status_code == 401
+    activated = client.post(
+        "/api/v1/auth/activate",
+        data=json.dumps({"token": body["activation_token"],
+                         "new_password": "Cust0mer!Pass1"}),
+        content_type="application/json",
+    )
+    assert activated.status_code == 200, activated.content
     login = client.post(
         "/api/v1/auth/login",
-        data=json.dumps({"email": "customer@example.com", "password": temporary_password}),
+        data=json.dumps({"email": "customer@example.com", "password": "Cust0mer!Pass1"}),
         content_type="application/json",
     )
     assert login.status_code == 200, login.content

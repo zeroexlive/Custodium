@@ -37,9 +37,21 @@ def _create_key(project: Project, user: object, name: str, scopes: list[str],
                 rotated_from: ApiKey | None = None,
                 ip_allowlist: list[str] | None = None,
                 expires_at: object = None) -> tuple[ApiKey, str]:
+    if not scopes:
+        raise HttpError(422, "At least one scope is required")
     invalid = [s for s in scopes if s not in ALLOWED_SCOPES]
     if invalid:
         raise HttpError(422, f"Unknown scopes: {', '.join(invalid)}")
+    from waas.common.client_ip import valid_ip_or_cidr
+
+    bad_ips = [entry for entry in (ip_allowlist or []) if not valid_ip_or_cidr(entry)]
+    if bad_ips:
+        raise HttpError(422, f"Invalid IP allowlist entries: {', '.join(bad_ips)}")
+    if expires_at is not None:
+        from django.utils import timezone
+
+        if expires_at <= timezone.now():
+            raise HttpError(422, "expires_at must be in the future")
     secret = ApiKey.generate_secret()
     key = ApiKey.objects.create(
         project=project, name=name, key_id=ApiKey.generate_key_id(project.environment),
@@ -50,7 +62,7 @@ def _create_key(project: Project, user: object, name: str, scopes: list[str],
     return key, secret
 
 
-@router.post("/api-keys", response={201: dict}, auth=dashboard_auth)
+@router.post("/api-keys", response={201: dict, 403: dict, 404: dict, 422: dict}, auth=dashboard_auth)
 def create_api_key(request, payload: ApiKeyIn):
     project = _project_for_member(request.auth, payload.project_id, write=True)
     name = payload.name.strip()
@@ -104,7 +116,12 @@ def rotate_api_key(request, key_id: str):
     _project_for_member(request.auth, str(old.project_id), write=True)
     if old.status != ApiKey.Status.ACTIVE:
         raise HttpError(409, "Only an active API key can be rotated")
-    new_key, secret = _create_key(old.project, request.auth, old.name, list(old.scopes), rotated_from=old)
+    # Rotation preserves the old key's restrictions (Phase 13:
+    # allowlist/expiry were previously dropped silently).
+    new_key, secret = _create_key(
+        old.project, request.auth, old.name, list(old.scopes), rotated_from=old,
+        ip_allowlist=list(old.ip_allowlist or []), expires_at=old.expires_at,
+    )
     old.revoke()
     AuditEvent.record(
         "api_key.rotated", actor_user=request.auth,

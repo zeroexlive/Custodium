@@ -23,8 +23,7 @@ fn main() {
     }
 
     println!("== FROST Ed25519 evaluation (frost-ed25519 3.0.0, 2-of-3 DKG) ==");
-    let (key_packages, pubkey_package) =
-        frost_eval::run_dkg(3, 2).expect("FROST DKG failed");
+    let (key_packages, pubkey_package) = frost_eval::run_dkg(3, 2).expect("FROST DKG failed");
     let message = b"custodium phase 3 evaluation (binary run)";
     let signer_ids: Vec<frost::Identifier> = [1u16, 3u16]
         .iter()
