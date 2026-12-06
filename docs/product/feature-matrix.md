@@ -46,6 +46,8 @@ WaaS products are compared on). Status meanings:
 | Deposit detection, confirmations, reorg reversal, blacklist holds | Available | indexing |
 | Transaction lookup by hash (tenant + public projections) | Available | `/transactions/lookup` |
 | Withdrawals with policy engine: hard limits, approval quorum, maker-checker | Available | operations |
+| Versioned policy rule sets, simulation/decision trace, scoped halts, treasury batches | Implemented + Tested locally (Phase 15; dashboard UI pending) | operations policy API; `docs/security/phase-15-evidence-matrix.md` |
+| Per-wallet/network/asset reconciliation report | Implemented + Tested locally (Phase 15) | indexing `wallet_reconciliation_report` |
 | **Destination address book + optional withdrawal allowlist enforcement** | **Added 2026-11-13** | `/address-book`, `/address-book/policy`; enforced beside the blacklist check in withdrawal creation |
 | Manual blacklist (never an AML/KYT claim) | Available | blacklist |
 | Service fee + actual network fee accounting | Available | operations |

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import hashlib
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from waas.modules.assets.models import Asset
 from waas.modules.audit.models import AuditEvent
@@ -186,26 +186,57 @@ def create_sweep(
     if PlatformHalt.is_active():
         raise SweepError("sweep creation refused: platform halt is active (kill switch)")
     project = wallet.project
+    try:
+        operations_services._assert_not_halted(
+            action="sweep creation", project=project, wallet=wallet, network=network
+        )
+    except operations_services.OperationsError as exc:
+        raise SweepError(str(exc)) from exc
     existing = Sweep.objects.filter(
         project=project, idempotency_key=idempotency_key
     ).first()
     if existing is not None:
+        if (
+            existing.wallet_id != wallet.id
+            or existing.network_id != network.id
+            or existing.asset_id != asset.id
+            or existing.external_reference != external_reference
+        ):
+            raise SweepError(
+                "idempotency key was already used with a different sweep intent"
+            )
         return existing
     if asset.network_id != network.id:
         raise SweepError("asset does not belong to the network")
     policy = SweepPolicy.objects.filter(project=project).first()
     if policy is not None and not policy.enabled:
         raise SweepError("sweeping is disabled for this project")
-    sweep = Sweep.objects.create(
-        project=project,
-        wallet=wallet,
-        network=network,
-        asset=asset,
-        external_reference=external_reference,
-        idempotency_key=idempotency_key,
-        requested_by_type=requested_by_type,
-        requested_by_id=requested_by_id,
-    )
+    try:
+        with transaction.atomic():
+            sweep = Sweep.objects.create(
+                project=project,
+                wallet=wallet,
+                network=network,
+                asset=asset,
+                external_reference=external_reference,
+                idempotency_key=idempotency_key,
+                requested_by_type=requested_by_type,
+                requested_by_id=requested_by_id,
+            )
+    except IntegrityError:
+        winner = Sweep.objects.get(
+            project=project, idempotency_key=idempotency_key
+        )
+        if (
+            winner.wallet_id != wallet.id
+            or winner.network_id != network.id
+            or winner.asset_id != asset.id
+            or winner.external_reference != external_reference
+        ):
+            raise SweepError(
+                "idempotency key was already used with a different sweep intent"
+            ) from None
+        return winner
     AuditEvent.record(
         "sweep.created",
         actor_user=None,
@@ -556,6 +587,8 @@ def refresh_sweep(
 
 @transaction.atomic
 def record_sweep_approval(*, sweep: Sweep, approver, decision: str, note: str = "") -> Sweep:
+    original = sweep
+    sweep = Sweep.objects.select_for_update().get(pk=sweep.pk)
     if sweep.status != Sweep.Status.AWAITING_APPROVAL:
         raise SweepError(f"sweep is {sweep.status}, not awaiting approval")
     membership = Membership.objects.filter(
@@ -565,16 +598,21 @@ def record_sweep_approval(*, sweep: Sweep, approver, decision: str, note: str = 
         raise SweepError("approver lacks a withdrawal approval role")
     if sweep.requested_by_type == "dashboard" and sweep.requested_by_id == str(approver.id):
         raise SweepError("maker-checker: the requester cannot approve their own sweep")
-    if SweepApproval.objects.filter(sweep=sweep, approver=approver).exists():
-        raise SweepError("this approver has already decided on this sweep")
-    SweepApproval.objects.create(
-        sweep=sweep, approver=approver, decision=decision, note=note
-    )
+    try:
+        with transaction.atomic():
+            SweepApproval.objects.create(
+                sweep=sweep, approver=approver, decision=decision, note=note
+            )
+    except IntegrityError:
+        raise SweepError(
+            "this approver has already decided on this sweep"
+        ) from None
     if decision == SweepApproval.Decision.REJECTED:
         sweep.status = Sweep.Status.REJECTED
         sweep.status_reason = f"rejected by approver {approver.id}"
         sweep.save(update_fields=["status", "status_reason", "updated_at"])
-        return sweep
+        original.__dict__.update(sweep.__dict__)
+        return original
     approvals = SweepApproval.objects.filter(
         sweep=sweep, decision=SweepApproval.Decision.APPROVED
     ).count()
@@ -583,7 +621,8 @@ def record_sweep_approval(*, sweep: Sweep, approver, decision: str, note: str = 
         # snapshot (never a re-resolution — §7).
         sweep.status = Sweep.Status.RESOLVED
         sweep.save(update_fields=["status", "updated_at"])
-    return sweep
+    original.__dict__.update(sweep.__dict__)
+    return original
 
 
 # ------------------------------------------------------- static destinations

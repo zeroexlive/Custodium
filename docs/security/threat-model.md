@@ -287,6 +287,15 @@ Out of scope (explicitly):
 - Residual risk: **High.** This is the platform's central risk; no single
   control suffices, and residual risk stays material even when layered.
 
+Phase 15 controls added for this threat: wallet-scoped locking
+before velocity/limit evaluation, canonical idempotency intent
+fingerprints with conflict refusal, approval expiry and
+intent-bound approvals, deny-precedence versioned policy rules
+with fail-closed no-match behaviour, scoped halts, dispatch
+leases, and reconciliation of existing chain transactions
+before retry. These controls are locally tested, including on
+PostgreSQL, but are not independently security reviewed.
+
 ### T-19 Supply-chain compromise
 
 - Scenario: malicious dependency, base image, CI action, or SDK release.

@@ -285,3 +285,21 @@ def test_token_withdrawal_builds_erc20_call(ctx) -> None:
     assert tx.gas_limit == 50_000  # from the estimator
     raw = bytes.fromhex(tx.raw_transaction[2:])
     assert raw[0] == 0x02  # type-2 envelope even on BSC
+
+def test_dropped_transaction_can_still_confirm(ctx) -> None:
+    fund(ctx, ctx["eth"], 10**18, "dep-dropped")
+    service.register_wallet_evm_addresses(
+        wallet=ctx["wallet"], ecdsa_public_key=TestSigner().wallet_public_key(ctx["wallet"])
+    )
+    provider = provider_for(ctx, ctx["sepolia"])
+    tx = service.execute_withdrawal(
+        wallet=ctx["wallet"], network=ctx["sepolia"], asset=ctx["eth"],
+        to_address=DEST, amount=10**17, idempotency_key="wd-dropped",
+        signer=TestSigner(), provider=provider,
+    )
+    tx.status = EvmTransaction.Status.DROPPED
+    tx.save(update_fields=["status", "updated_at"])
+    provider.current_block = 102
+    tx = service.confirm_transaction(tx=tx, provider=provider)
+    assert tx.status == EvmTransaction.Status.CONFIRMED
+    assert balance(ctx, ctx["eth"], AccountType.WITHDRAWAL_RESERVED) == 0

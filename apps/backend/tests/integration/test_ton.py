@@ -28,7 +28,7 @@ from waas.modules.ton import indexing as ton_indexing
 from waas.modules.ton import wallet as wallet_v4
 from waas.modules.ton.chains import TonChain
 from waas.modules.ton.models import TonTransaction
-from waas.modules.ton.provider import BroadcastRejected, ProviderUnavailable
+from waas.modules.ton.provider import BroadcastRejected, ProviderUnavailable, TonProvider
 from waas.modules.wallets.models import Wallet
 
 pytestmark = pytest.mark.django_db
@@ -357,3 +357,13 @@ def test_ton_deposit_scanning(ctx) -> None:
     report = ton_indexing.scan_ton_once(network=ctx["ton"], provider=provider)
     assert report.deposits_detected == 0
     assert ObservedDeposit.objects.count() == 2
+
+def test_provider_broadcast_transport_failure_is_ambiguous(ctx, monkeypatch) -> None:
+    provider = TonProvider(TonChain(network=ctx["ton"], endpoints=("https://example.invalid",)))
+
+    def unavailable(*args, **kwargs):
+        raise ProviderUnavailable("transport outcome unknown")
+
+    monkeypatch.setattr(provider, "_v2", unavailable)
+    with pytest.raises(ProviderUnavailable):
+        provider.send_boc_return_hash(b"synthetic-boc")

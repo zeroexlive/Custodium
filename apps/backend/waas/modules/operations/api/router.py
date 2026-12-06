@@ -23,7 +23,7 @@ from waas.modules.projects.models import Project
 from waas.modules.wallets.models import Wallet
 
 from .. import services
-from ..models import WithdrawalPolicy, WithdrawalRequest
+from ..models import PolicyRuleSet, ScopedHalt, WithdrawalPolicy, WithdrawalRequest
 
 router = Router(tags=["operations"], auth=AnyAuth())
 dashboard_router = Router(tags=["operations-dashboard"], auth=DashboardAuth())
@@ -140,6 +140,8 @@ def create_withdrawal(request, payload: WithdrawalCreateIn):
             requested_by_type=actor_type,
             requested_by_id=actor_id,
         )
+    except services.IdempotencyConflictError as exc:
+        raise HttpError(409, str(exc)) from exc
     except services.OperationsError as exc:
         raise HttpError(422, str(exc)) from exc
     return 201, _serialize(created)
@@ -358,3 +360,266 @@ def set_platform_halt(request, payload: HaltIn):
         metadata={"active": payload.active, "reason": row.reason},
     )
     return {"active": row.active, "reason": row.reason}
+
+
+# ------------------------------------------- Phase 15 policy engine API
+
+
+class RuleSetIn(Schema):
+    scope: str  # platform|organization|project|wallet|network|asset
+    rules: list[dict]
+    wallet_id: str = ""
+    network: str = ""
+    asset_id: str = ""
+
+
+class SimulateIn(Schema):
+    wallet_id: str
+    network: str
+    asset_id: str
+    amount: str
+    destination_class: str = "external"
+
+
+class HaltIn2(Schema):
+    scope: str
+    scope_id: str = ""
+    reason: str
+
+
+class BatchIn(Schema):
+    withdrawal_ids: list[str]
+    label: str = ""
+
+
+class IntentBundleIn(Schema):
+    intent: dict
+    approval_bundle: list[dict]
+
+
+def _require_step_up(request) -> None:
+    """Fresh step-up authentication for sensitive policy/halt
+    changes (Phase 15), mirroring the identity module check."""
+    import hashlib
+    from datetime import timedelta
+
+    from django.conf import settings
+    from django.utils import timezone
+
+    from waas.modules.identity.models import DashboardToken
+
+    raw = getattr(request, "dashboard_token", None)
+    token = None
+    if raw:
+        token = DashboardToken.objects.filter(
+            token_hash=hashlib.sha256(raw.encode()).hexdigest()
+        ).first()
+    max_age = int(getattr(settings, "STEP_UP_MAX_AGE_SECONDS", 600))
+    if (
+        token is None
+        or token.step_up_at is None
+        or token.step_up_at < timezone.now() - timedelta(seconds=max_age)
+    ):
+        raise HttpError(403, "Step-up authentication required for this action")
+
+
+def _serialize_rule_set(rule_set: PolicyRuleSet) -> dict:
+    return {
+        "id": str(rule_set.id),
+        "scope": rule_set.scope_label,
+        "version": rule_set.version,
+        "version_label": rule_set.version_label,
+        "status": rule_set.status,
+        "rules": rule_set.rules,
+        "created_by": str(rule_set.created_by_id),
+        "activated_by": (
+            str(rule_set.activated_by_id) if rule_set.activated_by_id else None
+        ),
+    }
+
+
+@dashboard_router.get(
+    "/projects/{project_id}/policy-rule-sets", response={200: list[dict], 404: dict}
+)
+def list_rule_sets(request, project_id: str):
+    project = resolve_project(request, project_id)
+    from django.db.models import Q
+
+    rule_sets = PolicyRuleSet.objects.filter(
+        Q(is_platform=True)
+        | Q(organization_id=project.organization_id)
+        | Q(project_id=project.id)
+    ).order_by("-created_at")[:100]
+    return [_serialize_rule_set(rs) for rs in rule_sets]
+
+
+@dashboard_router.post(
+    "/projects/{project_id}/policy-rule-sets",
+    response={201: dict, 403: dict, 404: dict, 422: dict},
+)
+def create_rule_set(request, project_id: str, payload: RuleSetIn):
+    project = resolve_project(request, project_id)
+    role = _membership_role(request, project)
+    if payload.scope == "platform":
+        if not getattr(request.actor, "is_staff", False):
+            raise HttpError(403, "platform rule sets are an operator control")
+    elif role not in (Membership.Role.OWNER, Membership.Role.ADMINISTRATOR):
+        raise HttpError(403, "your role cannot create policy rule sets")
+    _require_step_up(request)
+    wallet = (
+        Wallet.objects.filter(id=payload.wallet_id, project=project).first()
+        if payload.wallet_id else None
+    )
+    network = (
+        BlockchainNetwork.objects.filter(slug=payload.network).first()
+        if payload.network else None
+    )
+    asset = Asset.objects.filter(id=payload.asset_id).first() if payload.asset_id else None
+    try:
+        rule_set = services.create_policy_rule_set(
+            scope=payload.scope, rules=payload.rules, created_by=request.actor,
+            organization=project.organization, project=project,
+            wallet=wallet, network=network, asset=asset,
+        )
+    except Exception as exc:
+        raise HttpError(422, str(exc)) from exc
+    return 201, _serialize_rule_set(rule_set)
+
+
+@dashboard_router.post(
+    "/projects/{project_id}/policy-rule-sets/{rule_set_id}/activate",
+    response={200: dict, 403: dict, 404: dict, 422: dict},
+)
+def activate_rule_set(request, project_id: str, rule_set_id: str):
+    project = resolve_project(request, project_id)
+    role = _membership_role(request, project)
+    if role not in (Membership.Role.OWNER, Membership.Role.ADMINISTRATOR) and not getattr(
+        request.actor, "is_staff", False
+    ):
+        raise HttpError(403, "your role cannot activate policy rule sets")
+    _require_step_up(request)
+    rule_set = PolicyRuleSet.objects.filter(id=rule_set_id).first()
+    if rule_set is None:
+        raise HttpError(404, "rule set not found")
+    try:
+        updated = services.activate_policy_rule_set(
+            rule_set=rule_set, actor=request.actor
+        )
+    except services.OperationsError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return _serialize_rule_set(updated)
+
+
+@dashboard_router.post(
+    "/projects/{project_id}/policy-simulate",
+    response={200: dict, 404: dict, 422: dict},
+)
+def simulate_policy(request, project_id: str, payload: SimulateIn):
+    project = resolve_project(request, project_id)
+    wallet = Wallet.objects.filter(id=payload.wallet_id, project=project).first()
+    network = BlockchainNetwork.objects.filter(slug=payload.network).first()
+    asset = Asset.objects.filter(id=payload.asset_id).first()
+    if wallet is None or network is None or asset is None:
+        raise HttpError(422, "unknown wallet, network or asset")
+    return services.simulate_policy(
+        project=project, wallet=wallet, network=network, asset=asset,
+        amount=_parse_amount(payload.amount),
+        destination_class=payload.destination_class,
+    )
+
+
+@dashboard_router.post(
+    "/projects/{project_id}/scoped-halts",
+    response={201: dict, 403: dict, 404: dict, 422: dict},
+)
+def create_scoped_halt(request, project_id: str, payload: HaltIn2):
+    project = resolve_project(request, project_id)
+    role = _membership_role(request, project)
+    if payload.scope in ("platform", "organization", "network") and not getattr(
+        request.actor, "is_staff", False
+    ):
+        raise HttpError(403, "this halt scope is an operator control")
+    if role not in (Membership.Role.OWNER, Membership.Role.ADMINISTRATOR) and not getattr(
+        request.actor, "is_staff", False
+    ):
+        raise HttpError(403, "your role cannot raise halts")
+    _require_step_up(request)
+    scope_id = payload.scope_id
+    if payload.scope == "project":
+        scope_id = str(project.id)
+    try:
+        halt = services.create_scoped_halt(
+            scope=payload.scope, scope_id=scope_id,
+            reason=payload.reason, actor=request.actor,
+        )
+    except services.OperationsError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return 201, {"id": str(halt.id), "scope": halt.scope,
+                 "scope_id": halt.scope_id, "active": halt.active}
+
+
+@dashboard_router.post(
+    "/scoped-halts/{halt_id}/release",
+    response={200: dict, 403: dict, 404: dict, 422: dict},
+)
+def release_scoped_halt(request, halt_id: str, payload: HaltIn):
+    _require_step_up(request)
+    halt = ScopedHalt.objects.filter(id=halt_id).first()
+    if halt is None:
+        raise HttpError(404, "halt not found")
+    try:
+        updated = services.release_scoped_halt(
+            halt=halt, reason=payload.reason, actor=request.actor
+        )
+    except services.OperationsError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return {"id": str(updated.id), "active": updated.active}
+
+
+@dashboard_router.post(
+    "/projects/{project_id}/treasury-batches",
+    response={201: dict, 403: dict, 404: dict, 422: dict},
+)
+def create_batch(request, project_id: str, payload: BatchIn):
+    project = resolve_project(request, project_id)
+    role = _membership_role(request, project)
+    if role not in (
+        Membership.Role.OWNER, Membership.Role.ADMINISTRATOR,
+        Membership.Role.FINANCE_OPERATOR,
+    ):
+        raise HttpError(403, "your role cannot create treasury batches")
+    try:
+        batch = services.create_treasury_batch(
+            project=project, withdrawal_ids=payload.withdrawal_ids,
+            label=payload.label, actor=request.actor,
+        )
+    except services.OperationsError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return 201, {"id": str(batch.id), "status": batch.status,
+                 "members": batch.withdrawals.count()}
+
+
+@dashboard_router.post(
+    "/withdrawals/{request_id}/intent-bundle",
+    response={200: dict, 403: dict, 404: dict, 422: dict},
+)
+def attach_intent_bundle(request, request_id: str, payload: IntentBundleIn):
+    """Attach the Phase 14 bound intent + opaque approval bundle
+    produced by the independent approval domain. Django stores
+    and forwards it; it cannot create approvals."""
+    item = WithdrawalRequest.objects.filter(id=request_id).first()
+    if item is None:
+        raise HttpError(404, "withdrawal not found")
+    resolve_project(request, str(item.project_id))
+    role = _membership_role(request, item.project)
+    if role not in (Membership.Role.OWNER, Membership.Role.ADMINISTRATOR):
+        raise HttpError(403, "your role cannot attach intent bundles")
+    _require_step_up(request)
+    try:
+        updated = services.persist_bound_intent(
+            request=item, intent=payload.intent,
+            approval_bundle=payload.approval_bundle,
+        )
+    except services.OperationsError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return {"id": str(updated.id), "bound_intent_hash": updated.bound_intent_hash}

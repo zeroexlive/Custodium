@@ -256,7 +256,10 @@ def confirm_transaction(
     missing or confirmations are insufficient; settles the ledger
     reservation exactly once when the chain's confirmation target
     is met; releases it if the transaction reverted on-chain."""
-    if tx.status != EvmTransaction.Status.BROADCAST:
+    if tx.status not in (
+        EvmTransaction.Status.BROADCAST,
+        EvmTransaction.Status.DROPPED,
+    ) or not tx.tx_hash:
         return tx
     receipt = provider.get_receipt(tx.tx_hash)
     if receipt is None:

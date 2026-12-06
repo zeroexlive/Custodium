@@ -5,14 +5,14 @@ approval decision. Statuses are updated only with evidence; the
 approval itself is a separate, named, dated, written decision by
 the owner (last row). Current verdict: **NOT Production Approved.**
 
-Updated: 2026-12-06 (Phase 13 baseline security; see `docs/security/phase-13-evidence-matrix.md`).
+Updated: 2026-12-07 (Phase 15 financial integrity; see `docs/security/phase-15-evidence-matrix.md`).
 
 ## Engineering verification
 
 | Gate | Status | Evidence |
 |---|---|---|
-| Full backend suite on SQLite | ✅ Closed | Phase 13: 263 passed / 1 skipped (see AGENTS.md) |
-| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 13 run against PostgreSQL 16.2: **264 passed, 0 skipped**. Baseline PG run first exposed 5 provisioning failures (derivation_path length) — fixed with migration |
+| Full backend suite on SQLite | ✅ Closed | Phase 15: 277 passed / 7 skipped (PostgreSQL-only concurrency and wei-scale cases skipped; see AGENTS.md) |
+| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 15 run against PostgreSQL 16.2: **284 passed, 0 skipped**, including concurrent daily-limit, idempotency, approval, dispatch-claim, and journal-conflict tests |
 | Django production deploy checks | ✅ Closed 2026-11-13 | `manage.py check --deploy` with production settings: **no issues** (HSTS preload added; SECRET_KEY minimum length enforced; proxy SSL header for the nginx topology) |
 | Dependency vulnerability scan — Python | ✅ Closed 2026-11-13 | `pip-audit`: no known vulnerabilities |
 | Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; cggmp21 rejected, cggmp24 alpha risk recorded in ADR 0008; cargo-audit tool still not installed at Phase 14 |
@@ -33,6 +33,6 @@ Updated: 2026-12-06 (Phase 13 baseline security; see `docs/security/phase-13-evi
 | Legal / compliance review | ❌ Open | Custody licensing per operating jurisdiction |
 | Funded testnet soaks, all five chains (deposit → credit → withdrawal → sweep, reconciliation clean) | ❌ Open | Requires network egress + faucet funds; never executed from the dev sandbox |
 | Live deployment rehearsal (installer + 6-server topology on real hosts), backup/restore + DR drills, key ceremony + share-restore drills | ❌ Open | Procedures written (`docs/operations/`); execution needs infrastructure |
-| Temporal wiring (spec deviation) | ⚠️ Accepted deviation for now | Worker entrypoints are idempotent management commands on a schedule (deployment tutorials give the cadence); revisit before scale-out |
+| Temporal wiring (spec deviation) | ⚠️ Accepted deviation for now | ADR 0009: PostgreSQL state machines, leases, and transactional outbox are the Phase 15 durable core; revisit before production approval or scale-out |
 | TON Wallet V5, outbound Jetton bounce tracking, storage-fee drift accounting | ⚠️ Known limitations | Recorded in the TON implementation record; reconciliation halts are the compensating control for accounting drift |
 | **Production approval decision** (named, dated, written) | ❌ Not granted | Only after every ❌ above closes |

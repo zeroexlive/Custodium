@@ -166,7 +166,11 @@ def post_journal(
 
     _lock_accounts([line["account"] for line in normalised])
     try:
-        entry = JournalEntry.objects.create(
+        # Savepoint: on PostgreSQL an IntegrityError poisons the
+        # outer transaction unless the insert is isolated, which
+        # would turn a benign concurrent replay into a 500.
+        with transaction.atomic():
+            entry = JournalEntry.objects.create(
             project=project,
             asset=asset,
             entry_type=entry_type,
@@ -255,6 +259,15 @@ def reserve_funds(
             raise IdempotencyConflictError(
                 f"Idempotency key '{idempotency_key}' belongs to a non-reservation entry"
             )
+        if (
+            int(reservation.amount) != amount
+            or reservation.operation_type != operation_type
+            or reservation.operation_id != operation_id
+            or reservation.asset_id != asset.id
+        ):
+            raise IdempotencyConflictError(
+                f"Idempotency key '{idempotency_key}' was already used with a different reservation"
+            )
         return reservation, False
 
     available_account = get_or_create_account(
@@ -275,6 +288,15 @@ def reserve_funds(
         if reservation is None:
             raise IdempotencyConflictError(
                 f"Idempotency key '{idempotency_key}' belongs to a non-reservation entry"
+            )
+        if (
+            int(reservation.amount) != amount
+            or reservation.operation_type != operation_type
+            or reservation.operation_id != operation_id
+            or reservation.asset_id != asset.id
+        ):
+            raise IdempotencyConflictError(
+                f"Idempotency key '{idempotency_key}' was already used with a different reservation"
             )
         return reservation, False
     if account_balance(available_account) < amount:
@@ -388,6 +410,10 @@ def reverse_entry(
         raise LedgerError("Reversals require a reason")
     if original.entry_type == JournalEntry.EntryType.REVERSAL:
         raise LedgerError("A reversal entry cannot itself be reversed")
+    # Lock the original entry row so concurrent reversals
+    # serialise; the unique constraint on reverses is the
+    # database backstop.
+    JournalEntry.objects.select_for_update().get(pk=original.pk)
     existing = JournalEntry.objects.filter(reverses=original).first()
     if existing is not None:
         return existing, False
