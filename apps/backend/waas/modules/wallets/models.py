@@ -20,6 +20,14 @@ class Wallet(models.Model):
     class WalletType(models.TextChoices):
         MPC_THRESHOLD = "mpc_threshold", "MPC threshold wallet"
 
+    class KeyState(models.TextChoices):
+        REQUESTED = "requested", "Requested"
+        GENERATING = "generating", "Generating"
+        ACTIVE = "active", "Active"
+        SUSPENDED = "suspended", "Suspended"
+        RETIRED = "retired", "Retired"
+        RECOVERY_REQUIRED = "recovery_required", "Recovery required"
+
     class Status(models.TextChoices):
         PROVISIONING = "provisioning", "Provisioning (awaiting MPC key generation)"
         ACTIVE = "active", "Active"
@@ -45,6 +53,16 @@ class Wallet(models.Model):
     # without a live signer call. Shares never leave the signer.
     ecdsa_public_key = models.CharField(max_length=200, blank=True, default="")
     ed25519_public_key = models.CharField(max_length=200, blank=True, default="")
+    # Key lifecycle mirror (Phase 14): the signer nodes hold the
+    # authoritative per-key state; these fields record what
+    # provisioning observed. No key material, ever.
+    ecdsa_key_state = models.CharField(
+        max_length=24, choices=KeyState.choices, default=KeyState.REQUESTED
+    )
+    ed25519_key_state = models.CharField(
+        max_length=24, choices=KeyState.choices, default=KeyState.REQUESTED
+    )
+    provisioning_operation_id = models.CharField(max_length=64, blank=True, default="")
     policy_name = models.CharField(max_length=100, blank=True, default="")
     policy_version = models.CharField(max_length=32, blank=True, default="")
     idempotency_key = models.CharField(max_length=200, null=True, blank=True)

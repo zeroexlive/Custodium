@@ -76,7 +76,8 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
 | 11 | SaaS Product Completion | Implemented — merged to `main` 2026-11-12 (PR #12, merge `824ddd7`); live webhook delivery NOT verified (egress; see history) |
 | 12 | Hardening & Production Preparation | Preparation scope implemented — merged to `main` 2026-11-12 (PR #13, merge `878fa4f`). **Custodium is NOT Production Approved** (independent review/pentest/legal/soaks open; see history) |
 | 13 | Reproducible Verification & Baseline Security (v2.0) | Implemented + Tested locally 2026-12-06 on branch `phase-13-baseline-security` (A04/A05/A10 fixed, A12 partial; see history + evidence matrix). CI run on GitHub pending push; not Security Reviewed / Production Approved |
-| 14–20 | MPC authorization → release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
+| 14 | MPC Authorization & Key Lifecycle (v2.0) | Implemented + Tested locally 2026-12-06 on branch `phase-14-mpc-authorization` (A01/A02/A06/A07/A09 implemented, A12 partial; exit open: independent review, chain payload reconstruction, multi-host TLS rehearsal, cargo-audit). Not Security Reviewed / Production Approved; signing disabled |
+| 15–20 | Financial integrity → release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
 
 ## Environment notes (this dev VM, 2026-11-12)
 
@@ -1629,3 +1630,53 @@ a separate written approval decision; neither exists.
   A03/A08 → Phase 15; A11 → Phase 16; A13 → Phases 16–18.
   Status unchanged: NOT Security Reviewed, NOT Production
   Approved, signing disabled.
+
+### 2026-12-06 — Phase 14: MPC authorization & key lifecycle (Master Prompt v2.0)
+
+- Base `main` `31ad5ea` (Phase 13 merge); branch
+  `phase-14-mpc-authorization`; no workflow-file change in this
+  phase (Phase 13 workflow update still owner-paste pending).
+  Evidence: `docs/security/phase-14-evidence-matrix.md`;
+  ADR 0008 supersedes ADR 0004's cggmp21 candidate designation.
+- A01: bound canonical intent + independent approval-authority
+  quorum verified by every participating signer, exact
+  signing-payload hash, expiry/policy-version checks, persisted
+  consumed-intent registry, blind digest/message signing refused
+  in Rust and Django. Django holds no approval keys. Chain
+  payload reconstruction remains Phase 16; Phase 15 must supply
+  intents/approval bundles (dispatch fails closed until then).
+- A02: per-node peer identity signatures bound to party index,
+  recipient, method, path, timestamp, nonce, body hash; bounded
+  replay cache; HTTPS peer URLs enforced (loopback HTTP explicit
+  test allowance); distinct API/cluster/admin tokens. Multi-host
+  TLS/mesh rehearsal open.
+- A06/A07: health-aware quorum selection (no fixed first-t),
+  bounded queues/registries/tombstones, session deadlines,
+  duplicate session/intent/package refusal, quorum-only FROST
+  broadcast, body cap.
+- A09: key lifecycle states, typed conflict errors, idempotent
+  and async provisioning, partial-DKG recovery_required, Django
+  lifecycle mirror (wallets migration 0004), CLI-only encrypted
+  backup/restore with manifest (never via API).
+- A12 partial: alpha-library risk recorded in ADR 0008, pins
+  unchanged, no new crypto dependency; cargo-audit still not
+  installed/run; SBOM snapshots still stale. Clippy gate clean
+  with pedantic/expect/unwrap allowed; pedantic inventory for
+  signer_service lib test: 135 warnings (20 duplicates), mostly
+  expect/docs — debt recorded, not claimed fixed.
+- Verified locally (exact): Rust fmt clean; clippy gate clean
+  (`-A pedantic -A expect_used -A unwrap_used -D warnings`,
+  signer_service all targets); signer lib tests **10 passed**;
+  service_flow FROST **1 passed** (10.9s), authorization/
+  lifecycle/failover **1 passed** (8.8s), ECDSA **1 passed**
+  (982.5s under CPU contention); other workspace crates
+  **10 passed** (eval harness excluded, unchanged and expensive,
+  unrun this phase). Backend ruff clean on touched paths;
+  targeted signer/provisioning tests passed; full SQLite suite
+  **264 passed / 1 skipped** (265 collected); makemigrations
+  check clean. PostgreSQL suite unrun (no PG server available
+  in VM this run); dashboard untouched/unrun.
+- Status unchanged: NOT Security Reviewed, NOT Production
+  Approved, production signing OFF, no mainnet/real
+  funds/credentials. Phase 14 exit requires independent
+  cryptographic review.

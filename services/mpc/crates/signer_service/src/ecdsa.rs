@@ -100,6 +100,7 @@ pub async fn run_ecdsa_keygen(
         "t": t,
         "n": node.config.n,
         "public_key": hex::encode(&public_key_sec1),
+        "state": "active",
     });
     node.store
         .save_public(&meta_name(key_id), &meta.to_string())?;

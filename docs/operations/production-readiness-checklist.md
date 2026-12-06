@@ -15,7 +15,7 @@ Updated: 2026-12-06 (Phase 13 baseline security; see `docs/security/phase-13-evi
 | Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 13 run against PostgreSQL 16.2: **264 passed, 0 skipped**. Baseline PG run first exposed 5 provisioning failures (derivation_path length) — fixed with migration |
 | Django production deploy checks | ✅ Closed 2026-11-13 | `manage.py check --deploy` with production settings: **no issues** (HSTS preload added; SECRET_KEY minimum length enforced; proxy SSL header for the nginx topology) |
 | Dependency vulnerability scan — Python | ✅ Closed 2026-11-13 | `pip-audit`: no known vulnerabilities |
-| Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; pins unchanged since the Phase 3 CVE analysis (cggmp21 rejected; see review package) |
+| Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; cggmp21 rejected, cggmp24 alpha risk recorded in ADR 0008; cargo-audit tool still not installed at Phase 14 |
 | Dependency vulnerability scan — npm | ⚠️ Blocked here | The sandbox's registry proxy refuses the npm audit endpoint; run `npm audit` in CI or any normal environment before launch |
 | Secret scan (tree + full git history) | ✅ Closed 2026-11-13 | No credentials found (only third-party library fixtures inside the untracked local venv) |
 | SBOMs produced | ✅ Closed 2026-11-13 | `docs/security/sbom/`: backend (CycloneDX), dashboard (CycloneDX), MPC workspace (cargo metadata graph) |
@@ -28,7 +28,7 @@ Updated: 2026-12-06 (Phase 13 baseline security; see `docs/security/phase-13-evi
 | Gate | Status | Notes |
 |---|---|---|
 | Independent threshold-crypto review (Engagement A) | ❌ Open | Package + sendable brief ready: `docs/mpc/review/` incl. `commissioning-brief.md`. **Gates production signing.** |
-| Production signer implementation (transport, share storage, ceremony orchestration) + its implementation review | ⚠️ Built, review open | Implementation built 2026-11-13 (`services/mpc/crates/signer_service`, `docs/architecture/production-signer.md`) and locally tested; the implementation review (Engagement A scope) has not happened, and the Django activation gate stays off until it passes |
+| Production signer implementation (transport, share storage, ceremony orchestration) + its implementation review | ⚠️ Built, review open | Implementation built 2026-11-13 and Phase 14 authorization/identity/lifecycle added 2026-12-06 (`services/mpc/crates/signer_service`, `docs/architecture/production-signer.md`, `docs/security/phase-14-evidence-matrix.md`), locally tested; the implementation review (Engagement A scope) has not happened, and the Django activation gate stays off until it passes |
 | Independent penetration test (Engagement B) | ❌ Open | Brief in the same commissioning document |
 | Legal / compliance review | ❌ Open | Custody licensing per operating jurisdiction |
 | Funded testnet soaks, all five chains (deposit → credit → withdrawal → sweep, reconciliation clean) | ❌ Open | Requires network egress + faucet funds; never executed from the dev sandbox |

@@ -47,8 +47,21 @@ impl<'a> Collector<'a> {
         while out.len() < count {
             let (from, k, payload) = self.bus.recv().await?;
             if k == kind {
+                if out.iter().any(|(seen, _)| *seen == from) {
+                    return Err(format!("duplicate {kind} package from party {from}"));
+                }
                 out.push((from, payload));
             } else {
+                if self.stash.len() >= 64 {
+                    return Err("protocol message stash bound exceeded".into());
+                }
+                if self
+                    .stash
+                    .iter()
+                    .any(|(seen, seen_kind, _)| *seen == from && *seen_kind == k)
+                {
+                    return Err(format!("duplicate {k} package from party {from}"));
+                }
                 self.stash.push((from, k, payload));
             }
         }
@@ -72,7 +85,8 @@ pub async fn run_frost_keygen(
     let n = node.config.n;
     let me = identifier(node.me())?;
     let session = format!("{group}:dkg");
-    let mut bus = FrostBus::new(node.net.clone(), &node.inboxes, session)?;
+    let all: Vec<u16> = (0..n).collect();
+    let mut bus = FrostBus::new(node.net.clone(), &node.inboxes, session, all)?;
     let mut collector = Collector {
         bus: &mut bus,
         stash: Vec::new(),
@@ -135,6 +149,7 @@ pub async fn run_frost_keygen(
         "t": t,
         "n": n,
         "public_key": hex::encode(&public_key),
+        "state": "active",
     });
     node.store
         .save_public(&meta_name(key_id), &meta.to_string())?;
@@ -164,7 +179,7 @@ pub async fn run_frost_sign(
     let pubkey_package: PublicKeyPackage = serde_json::from_str(&pub_bytes).map_err(err)?;
 
     let session = format!("{group}:sign");
-    let mut bus = FrostBus::new(node.net.clone(), &node.inboxes, session)?;
+    let mut bus = FrostBus::new(node.net.clone(), &node.inboxes, session, signers.to_vec())?;
     let mut collector = Collector {
         bus: &mut bus,
         stash: Vec::new(),

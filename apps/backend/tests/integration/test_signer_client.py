@@ -22,8 +22,10 @@ from waas.modules.mpcsigner.client import (
     RemoteEcdsaSigner,
     RemoteEd25519Signer,
     SignerServiceClient,
+    SignerServiceError,
     key_id_for,
 )
+from waas.modules.mpcsigner.intent import build_intent, canonical_bytes, intent_hash
 from waas.modules.operations.dispatch import (
     default_ecdsa_signer,
     default_ed25519_signer,
@@ -85,7 +87,7 @@ class TestGate:
 
 
 class TestRemoteEcdsaSigner:
-    def test_public_key_and_sign_digest(self):
+    def test_public_key_and_authorized_sign_digest(self):
         seen = {}
 
         def handler(request: httpx.Request) -> httpx.Response:
@@ -101,20 +103,57 @@ class TestRemoteEcdsaSigner:
         signer = RemoteEcdsaSigner(make_client(handler))
         public_key = signer.wallet_public_key(WALLET)
         assert len(public_key) == 65 and public_key[0] == 0x04
-        r, s = signer.sign_digest(WALLET, b"\x07" * 32)
+        digest = b"\x07" * 32
+        intent = build_intent(
+            operation_id="op-1",
+            tenant_id="org-1",
+            project_id="proj-1",
+            wallet_id=str(WALLET.id),
+            key_id=ECDSA_KEY_ID,
+            network="ethereum",
+            asset_id="ethereum:native",
+            operation="withdrawal",
+            source_address="0x1111111111111111111111111111111111111111",
+            destination_address="0x2222222222222222222222222222222222222222",
+            amount="1000",
+            fee_asset_id="ethereum:native",
+            fee_max_amount="100",
+            payload_hash="aa" * 32,
+            signing_payload_hash=digest.hex(),
+            policy_version="pol-1",
+            nonce_or_sequence="7",
+        )
+        approvals = [{"authority_id": "auth-1", "signature_hex": "ab" * 64}]
+        r, s = signer.sign_digest_authorized(
+            WALLET, digest, intent=intent, approvals=approvals
+        )
         assert r == int("11" * 32, 16)
         assert s == int("22" * 32, 16)
-        # The default quorum is the first t=2 parties.
-        assert seen["sign_body"]["signers"] == [0, 1]
+        # No fixed quorum: signers omitted for health-aware choice.
+        assert "signers" not in seen["sign_body"]
         assert seen["sign_body"]["digest_hex"] == "07" * 32
+        assert seen["sign_body"]["intent"] == intent
+        assert seen["sign_body"]["approvals"] == approvals
+        assert canonical_bytes(intent).startswith(b"custodium-intent-v1\0")
+        assert len(intent_hash(intent)) == 64
 
-    def test_service_error_fails_closed(self):
+    def test_blind_sign_digest_refused_locally(self):
+        signer = RemoteEcdsaSigner(make_client(lambda r: httpx.Response(200, json={})))
+        with pytest.raises(EcdsaUnavailable, match="blind digest"):
+            signer.sign_digest(WALLET, b"\x00" * 32)
+
+    def test_service_error_fails_closed_typed(self):
         def handler(request: httpx.Request) -> httpx.Response:
-            return httpx.Response(502, json={"error": "session failed"})
+            return httpx.Response(
+                403,
+                json={"error": {"code": "authorization_failed", "message": "no quorum"}},
+            )
 
         signer = RemoteEcdsaSigner(make_client(handler))
-        with pytest.raises(EcdsaUnavailable):
+        with pytest.raises(SignerServiceError) as excinfo:
             signer.wallet_public_key(WALLET)
+        assert excinfo.value.status == 403
+        assert excinfo.value.code == "authorization_failed"
 
     def test_unreachable_service_fails_closed(self):
         def handler(request: httpx.Request) -> httpx.Response:
@@ -122,22 +161,52 @@ class TestRemoteEcdsaSigner:
 
         signer = RemoteEcdsaSigner(make_client(handler))
         with pytest.raises(EcdsaUnavailable):
-            signer.sign_digest(WALLET, b"\x00" * 32)
+            signer.wallet_public_key(WALLET)
 
 
 class TestRemoteEd25519Signer:
-    def test_public_key_and_sign_message(self):
+    def test_public_key_and_authorized_sign_message(self):
+        import hashlib
+
         def handler(request: httpx.Request) -> httpx.Response:
             if request.method == "GET":
                 return httpx.Response(200, json=ED25519_META)
             body = json.loads(request.content)
-            assert body["signers"] == [0, 1]
+            assert "signers" not in body
+            assert body["approvals"]
             return httpx.Response(200, json={"signature": "ef" * 64})
 
         signer = RemoteEd25519Signer(make_client(handler))
         assert signer.wallet_public_key(WALLET) == bytes.fromhex("cd" * 32)
-        signature = signer.sign_message(WALLET, b"message")
+        message = b"message"
+        intent = build_intent(
+            operation_id="op-1",
+            tenant_id="org-1",
+            project_id="proj-1",
+            wallet_id=str(WALLET.id),
+            key_id=ED25519_KEY_ID,
+            network="solana",
+            asset_id="solana:native",
+            operation="withdrawal",
+            source_address="source",
+            destination_address="destination",
+            amount="1000",
+            fee_asset_id="solana:native",
+            fee_max_amount="100",
+            payload_hash="aa" * 32,
+            signing_payload_hash=hashlib.sha256(message).hexdigest(),
+            policy_version="pol-1",
+            nonce_or_sequence="blockhash",
+        )
+        signature = signer.sign_message_authorized(
+            WALLET,
+            message,
+            intent=intent,
+            approvals=[{"authority_id": "auth-1", "signature_hex": "ab" * 64}],
+        )
         assert signature == bytes.fromhex("ef" * 64)
+        with pytest.raises(Ed25519Unavailable, match="blind message"):
+            signer.sign_message(WALLET, message)
 
     def test_service_error_raises_ed25519_unavailable(self):
         def handler(request: httpx.Request) -> httpx.Response:
@@ -145,4 +214,4 @@ class TestRemoteEd25519Signer:
 
         signer = RemoteEd25519Signer(make_client(handler))
         with pytest.raises(Ed25519Unavailable):
-            signer.sign_message(WALLET, b"message")
+            signer.wallet_public_key(WALLET)

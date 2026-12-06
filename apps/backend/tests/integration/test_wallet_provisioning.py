@@ -87,6 +87,7 @@ class FakeSignerService:
                 "t": body["t"],
                 "n": 3,
                 "public_key": public_key,
+                "state": "active",
             }
             return httpx.Response(201, json=self.keys[key_id])
         if request.method == "GET" and path.startswith("/v1/keys/"):

@@ -121,9 +121,15 @@ for i in 0 1 2; do
   mkdir -p ~/custodium-dev-signer/node$i
   openssl rand -hex 32 > ~/custodium-dev-signer/node$i/store.key
   chmod 600 ~/custodium-dev-signer/node$i/store.key
+  # Synthetic dev peer identity scalar (small top byte = canonical).
+  printf '%02x%.0s' $((9+i)) $(seq 32) > ~/custodium-dev-signer/node$i/peer.key
+  chmod 600 ~/custodium-dev-signer/node$i/peer.key
 done
 API_TOKEN=$(openssl rand -hex 16); CLUSTER_TOKEN=$(openssl rand -hex 16)
 echo "API_TOKEN=$API_TOKEN CLUSTER_TOKEN=$CLUSTER_TOKEN" > ~/custodium-dev-signer/tokens
+CLUSTER_TOKEN="dev-cluster-token-0123456789abcdef"
+ADMIN_TOKEN="dev-admin-token-0123456789abcdef01"
+PEER_PUBLIC_KEYS="0=$($BIN identity-public-key ~/custodium-dev-signer/node0/peer.key);1=$($BIN identity-public-key ~/custodium-dev-signer/node1/peer.key);2=$($BIN identity-public-key ~/custodium-dev-signer/node2/peer.key)"
 
 # 3) Start the three nodes (ports 8401-8403)
 for i in 0 1 2; do
@@ -133,6 +139,11 @@ for i in 0 1 2; do
   SIGNER_STORE_DIR=~/custodium-dev-signer/node$i \
   SIGNER_STORE_KEY_FILE=~/custodium-dev-signer/node$i/store.key \
   SIGNER_API_TOKEN=$API_TOKEN SIGNER_CLUSTER_TOKEN=$CLUSTER_TOKEN \
+  SIGNER_PEER_IDENTITY_KEY_FILE=~/custodium-dev-signer/node$i/peer.key \
+  SIGNER_PEER_PUBLIC_KEYS="$PEER_PUBLIC_KEYS" \
+  SIGNER_ALLOW_INSECURE_LOOPBACK_PEERS=true \
+  SIGNER_CLUSTER_TOKEN="$CLUSTER_TOKEN" \
+  SIGNER_ADMIN_TOKEN="$ADMIN_TOKEN" \
   $BIN > ~/custodium-dev-signer/node$i.log 2>&1 &
 done
 curl localhost:8401/healthz   # {"status":"ok"} on each port
@@ -151,7 +162,7 @@ uv run python manage.py runserver
 
 Or skip the manual setup entirely and run the scripted
 end-to-end rehearsal (3 nodes + backend + API journey +
-independent address/signature verification):
+independent address verification + blind-signing refusal):
 
 ```bash
 apps/backend/.venv/bin/python scripts/rehearse_provisioning.py

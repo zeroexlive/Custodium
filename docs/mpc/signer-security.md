@@ -1,6 +1,6 @@
 # Signer Security — Bound Intent and Independent Verification
 
-Status: Phase 0 — normative design. The signer tier is the last
+Status: Phase 0 normative design; Phase 14 implementation status in `docs/security/phase-14-evidence-matrix.md` (bound intent + approval quorum + single-use registry implemented; chain payload reconstruction, signer-held policy/blacklist distribution and freshness sampling NOT implemented). The signer tier is the last
 line of defence: it assumes every component above it, including
 Django, the coordinator, and tenant API keys, may be compromised
 or buggy, and it is designed so that compromise alone cannot
