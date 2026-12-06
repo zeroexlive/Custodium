@@ -28,6 +28,15 @@ class Wallet(models.Model):
         RETIRED = "retired", "Retired"
         RECOVERY_REQUIRED = "recovery_required", "Recovery required"
 
+    class Purpose(models.TextChoices):
+        # Operational classification only (Phase 17 vault labels);
+        # hot/warm/cold is NOT claimed unless technically enforced.
+        GENERAL = "general", "General"
+        DEPOSIT = "deposit", "Deposit"
+        TREASURY = "treasury", "Treasury"
+        PAYOUT = "payout", "Payout"
+        RESERVE = "reserve", "Reserve"
+
     class Status(models.TextChoices):
         PROVISIONING = "provisioning", "Provisioning (awaiting MPC key generation)"
         ACTIVE = "active", "Active"
@@ -63,6 +72,10 @@ class Wallet(models.Model):
         max_length=24, choices=KeyState.choices, default=KeyState.REQUESTED
     )
     provisioning_operation_id = models.CharField(max_length=64, blank=True, default="")
+    purpose = models.CharField(
+        max_length=16, choices=Purpose.choices, default=Purpose.GENERAL
+    )
+    group_label = models.CharField(max_length=100, blank=True, default="")
     policy_name = models.CharField(max_length=100, blank=True, default="")
     policy_version = models.CharField(max_length=32, blank=True, default="")
     idempotency_key = models.CharField(max_length=200, null=True, blank=True)
@@ -92,6 +105,15 @@ class Address(models.Model):
     actually derived an address. The public API cannot create addresses
     yet, so no address in this table is ever fabricated.
     """
+
+    class Purpose(models.TextChoices):
+        # Operational classification only (Phase 17 vault labels);
+        # hot/warm/cold is NOT claimed unless technically enforced.
+        GENERAL = "general", "General"
+        DEPOSIT = "deposit", "Deposit"
+        TREASURY = "treasury", "Treasury"
+        PAYOUT = "payout", "Payout"
+        RESERVE = "reserve", "Reserve"
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Active"

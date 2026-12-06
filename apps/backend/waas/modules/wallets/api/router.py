@@ -51,6 +51,8 @@ def create_wallet(
     label = payload.label.strip()
     if not label:
         raise HttpError(422, "label is required")
+    if payload.purpose not in Wallet.Purpose.values:
+        raise HttpError(422, f"unknown wallet purpose: {payload.purpose}")
     if idempotency_key:
         existing = Wallet.objects.filter(project=project, idempotency_key=idempotency_key).first()
         if existing is not None:
@@ -65,6 +67,8 @@ def create_wallet(
         project=project,
         label=label,
         external_customer_id=payload.external_customer_id.strip(),
+        purpose=payload.purpose,
+        group_label=payload.group_label.strip()[:100],
         idempotency_key=idempotency_key,
     )
     if is_machine(request):
@@ -105,6 +109,8 @@ def list_wallets(
     project_id: str | None = None,
     external_customer_id: str | None = None,
     status: str | None = None,
+    purpose: str | None = None,
+    group_label: str | None = None,
 ):
     if is_machine(request) and not has_any_scope(request, "wallets:read", "read"):
         raise HttpError(403, "Missing required scope: wallets:read")
@@ -114,6 +120,10 @@ def list_wallets(
         wallets = wallets.filter(external_customer_id=external_customer_id)
     if status is not None:
         wallets = wallets.filter(status=status)
+    if purpose is not None:
+        wallets = wallets.filter(purpose=purpose)
+    if group_label is not None:
+        wallets = wallets.filter(group_label=group_label)
     return paginated(wallet_out(w) for w in wallets)
 
 

@@ -8,6 +8,8 @@ class WalletIn(Schema):
     label: str
     external_customer_id: str = ""
     wallet_type: str = "mpc_threshold"
+    purpose: str = "general"  # deposit|treasury|payout|reserve|general
+    group_label: str = ""
 
 
 class WalletStatusIn(Schema):
@@ -46,6 +48,8 @@ def wallet_out(wallet: object) -> dict:
             "ecdsa_key_ref": wallet.ecdsa_key_ref,  # type: ignore[attr-defined]
             "ed25519_key_ref": wallet.ed25519_key_ref,  # type: ignore[attr-defined]
         },
+        "purpose": wallet.purpose,  # type: ignore[attr-defined]
+        "group_label": wallet.group_label,  # type: ignore[attr-defined]
         "policy_name": wallet.policy_name,  # type: ignore[attr-defined]
         "policy_version": wallet.policy_version,  # type: ignore[attr-defined]
         "created_at": wallet.created_at.isoformat() if wallet.created_at else None,  # type: ignore[attr-defined]
