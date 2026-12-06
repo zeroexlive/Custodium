@@ -80,7 +80,8 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
 | 15 | Financial Integrity & Policy Engine (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-15-financial-integrity` (A03/A08 implemented; policy engine, scoped halts, leases/outbox, wallet reconciliation; intent supply partial — chain sign-site consumption remains Phase 16). Not Security Reviewed / Production Approved; signing disabled |
 | 16 | Five-chain qualification (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-16-chain-qualification`, merged PR #33 (`0770340`); exit NOT met — funded testnet qualification blocked, A11 partial. Not Security Reviewed / Production Approved; signing disabled |
 | 17 | Enterprise Console, Developer Platform & Operations (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-17-console-sdk-ops` (Operations console GUI, Python/TS SDKs, OpenAPI contract, metrics; browser E2E/screenshot unrun — no browser in cell, exit not fully met). Not Security Reviewed / Production Approved; signing disabled |
-| 18–20 | Release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
+| 18 | Release Governance (v2.0) | Governance machinery Implemented + Tested locally 2026-12-07 on branch `phase-18-release-governance` (gate registry/evaluator, SBOM/provenance, RFP package, synthetic tabletops); exit NOT met — all chains BLOCKED, external gates open. Not Security Reviewed / Production Approved; signing disabled |
+| 19–20 | Bitcoin (gated) → AML/KYT (approval-gated) | Planned; both require explicit owner approval before implementation |
 
 ## Environment notes (this dev VM, 2026-11-12)
 
@@ -1833,3 +1834,44 @@ a separate written approval decision; neither exists.
   consolidation-schedule API/GUI, independent review, GitHub CI
   for this phase. Status unchanged: NOT Security Reviewed, NOT
   Production Approved, production signing OFF.
+
+### 2026-12-07 — Phase 18: release governance (Master Prompt v2.0)
+
+- Base `main` `efca742` (Phase 17 merge, PR #34); branch
+  `phase-18-release-governance`; no workflow-file change (Phase 13
+  workflow update still owner-paste pending).
+  Evidence: `docs/security/phase-18-evidence-matrix.md`.
+- Gate machinery: `governance/release-gates.json` (12 gates: 8
+  global, 4 per-chain × 5 chains, approver roles, exact evidence,
+  max age, independence flags; zero evidence records) +
+  `scripts/release_gates.py` fail-closed evaluator (sealed records,
+  named approver, evidence URI+SHA-256 refs, validity window;
+  tamper/expiry/stale/self-attestation/wrong-role/unknown refused;
+  launch decision alone never launches). Default run: all five
+  chains BLOCKED on all gates, exit 2.
+- SBOM/provenance: `scripts/generate_sbom.py` deterministic from
+  lockfiles (backend 63, dashboard 340, MPC 286 components;
+  `provenance.json`; `--check` freshness). Dependency audits:
+  pip-audit strict clean 2026-12-07; npm audit blocked by registry
+  policy here; cargo audit unrun (no cargo tooling) — gate BLOCKED.
+- Docs: release governance, change management/rollback/release
+  notes template, reproducible builds (bit-for-bit not claimed),
+  synthetic tabletop records labelled SYNTHETIC (satisfy no gate),
+  SECURITY.md disclosure policy, review RFP package ready to send
+  (not sent, nobody contacted), A01–A13 final traceability, PR #29
+  docs debt reconciled in-repo (PR untouched).
+- Verified locally (exact): backend SQLite **308 passed /
+  7 skipped** (9 new Phase 18 gate tests); PostgreSQL (local
+  pgserver) **315 passed / 0 skipped**; Ruff clean on touched
+  Python; `makemigrations --check` no changes; SBOM `--check`
+  match. Dashboard untouched/unrun.
+- NOT verified / open (Phase 18 exit NOT met): independent
+  cryptographic review, pentest, legal/compliance sign-off,
+  production infra/backup/PITR evidence, funded testnet
+  qualification (Phase 16 exit), key ceremony with real shares,
+  real incident drill, bounded pilot, named written per-chain
+  launch decision — none performed, simulated, or claimed.
+  Status unchanged: NOT Security Reviewed, NOT Production
+  Approved, production signing OFF, no mainnet/real funds.
+  Phase 19 (Bitcoin) and Phase 20 (AML/KYT) each require explicit
+  owner approval before implementation.
