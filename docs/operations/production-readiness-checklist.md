@@ -5,14 +5,14 @@ approval decision. Statuses are updated only with evidence; the
 approval itself is a separate, named, dated, written decision by
 the owner (last row). Current verdict: **NOT Production Approved.**
 
-Updated: 2026-12-07 (Phase 15 financial integrity; see `docs/security/phase-15-evidence-matrix.md`).
+Updated: 2026-12-07 (Phase 16 chain qualification; see `docs/security/phase-16-evidence-matrix.md`).
 
 ## Engineering verification
 
 | Gate | Status | Evidence |
 |---|---|---|
-| Full backend suite on SQLite | ✅ Closed | Phase 15: 277 passed / 7 skipped (PostgreSQL-only concurrency and wei-scale cases skipped; see AGENTS.md) |
-| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 15 run against PostgreSQL 16.2: **284 passed, 0 skipped**, including concurrent daily-limit, idempotency, approval, dispatch-claim, and journal-conflict tests |
+| Full backend suite on SQLite | ✅ Closed | Phase 16: 290 passed / 7 skipped (PostgreSQL-only concurrency and wei-scale cases skipped; see AGENTS.md) |
+| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 16 run against PostgreSQL 16.2: **297 passed, 0 skipped** |
 | Django production deploy checks | ✅ Closed 2026-11-13 | `manage.py check --deploy` with production settings: **no issues** (HSTS preload added; SECRET_KEY minimum length enforced; proxy SSL header for the nginx topology) |
 | Dependency vulnerability scan — Python | ✅ Closed 2026-11-13 | `pip-audit`: no known vulnerabilities |
 | Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; cggmp21 rejected, cggmp24 alpha risk recorded in ADR 0008; cargo-audit tool still not installed at Phase 14 |

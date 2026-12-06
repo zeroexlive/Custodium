@@ -20,6 +20,8 @@ group public key, never assumed.
 
 from __future__ import annotations
 
+import hashlib
+
 from django.db import transaction
 
 from waas.modules.assets.models import Asset
@@ -27,6 +29,14 @@ from waas.modules.blacklist import services as blacklist_services
 from waas.modules.evm import keys as evm_keys
 from waas.modules.evm.signing import SignerPort, SigningUnavailable
 from waas.modules.ledger import services as ledger_services
+from waas.modules.mpcsigner.authorized import (
+    AuthorizationError,
+    PreparedTransfer,
+    asset_identity,
+)
+from waas.modules.mpcsigner.authorized import (
+    sign_digest as authorized_sign_digest,
+)
 from waas.modules.networks.models import BlockchainNetwork
 from waas.modules.wallets.models import Address, Wallet
 from waas.modules.wallets.services import record_derived_address
@@ -97,6 +107,8 @@ def execute_withdrawal(
     provider: TronProvider,
     actor_type: str = "api",
     actor_id: str = "",
+    authorization=None,
+    authorize=None,
 ) -> TronTransaction:
     """Run the withdrawal pipeline up to broadcast. Confirmation is
     a separate step (`confirm_transaction`) driven by the caller /
@@ -193,9 +205,24 @@ def execute_withdrawal(
         ]
     )
 
+    prepared = PreparedTransfer(
+        network=network.slug, asset_id=asset_identity(asset),
+        fee_asset_id=f"{network.slug}:native",
+        source_address=tx.from_address, destination_address=to_address,
+        destination_aliases=(addresses.hex_to_base58(to_hex),),
+        amount=amount, fee_bound=built.fee_limit_sun,
+        signing_payload_hash=built.signing_digest().hex(),
+        payload_hash=hashlib.sha256(built.raw_data_bytes()).hexdigest(),
+        nonce_or_sequence=str(built.ref_block_num),
+    )
     try:
-        r, s = signer.sign_digest(wallet=wallet, digest=built.signing_digest())
+        r, s = authorized_sign_digest(
+            signer, wallet, built.signing_digest(), prepared,
+            authorization=authorization, authorize=authorize,
+        )
         signature = _find_signature(built.signing_digest(), r, s, owner_hex)
+    except AuthorizationError as exc:
+        return _abort(tx, f"authorization refused: {exc}")
     except SigningUnavailable as exc:
         return _abort(tx, f"signing unavailable: {exc}")
     except TronServiceError as exc:
