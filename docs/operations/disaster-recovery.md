@@ -153,3 +153,17 @@ targets are revised to match evidence, not wishful thinking.
   replicated (e.g. fraudulent but well-formed ledger entries); PITR
   point selection and reconciliation are the controls there.
 - Nothing here makes the system production-ready.
+
+## 13. Phase 17 rehearsal record (2026-12-07)
+
+An app-level backup/restore rehearsal on **synthetic data only**
+is covered by an automated test
+(`tests/security/test_phase17_console_sdk_ops.py`):
+`dumpdata` (organizations/projects/wallets) → SHA-256 of the
+payload recorded → wallet row deleted → `loaddata` restore →
+row verified present with original label.
+
+This proves the fixture round-trip only. It is **not** a
+PostgreSQL PITR drill, not a signer share-restore drill, and
+measures no RPO/RTO. Those remain open Phase 18 evidence items
+requiring real infrastructure; targets in §2 stay unproven.

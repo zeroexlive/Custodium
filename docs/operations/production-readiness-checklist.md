@@ -5,14 +5,14 @@ approval decision. Statuses are updated only with evidence; the
 approval itself is a separate, named, dated, written decision by
 the owner (last row). Current verdict: **NOT Production Approved.**
 
-Updated: 2026-12-07 (Phase 16 chain qualification; see `docs/security/phase-16-evidence-matrix.md`).
+Updated: 2026-12-07 (Phase 17 console/SDK/ops; see `docs/security/phase-17-evidence-matrix.md`).
 
 ## Engineering verification
 
 | Gate | Status | Evidence |
 |---|---|---|
-| Full backend suite on SQLite | ✅ Closed | Phase 16: 290 passed / 7 skipped (PostgreSQL-only concurrency and wei-scale cases skipped; see AGENTS.md) |
-| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 16 run against PostgreSQL 16.2: **297 passed, 0 skipped** |
+| Full backend suite on SQLite | ✅ Closed | Phase 17: 299 passed / 7 skipped (PostgreSQL-only concurrency and wei-scale cases skipped; see AGENTS.md) |
+| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 17 run against local PostgreSQL (pgserver): **306 passed, 0 skipped** |
 | Django production deploy checks | ✅ Closed 2026-11-13 | `manage.py check --deploy` with production settings: **no issues** (HSTS preload added; SECRET_KEY minimum length enforced; proxy SSL header for the nginx topology) |
 | Dependency vulnerability scan — Python | ✅ Closed 2026-11-13 | `pip-audit`: no known vulnerabilities |
 | Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; cggmp21 rejected, cggmp24 alpha risk recorded in ADR 0008; cargo-audit tool still not installed at Phase 14 |
@@ -21,6 +21,7 @@ Updated: 2026-12-07 (Phase 16 chain qualification; see `docs/security/phase-16-e
 | SBOMs produced | ✅ Closed 2026-11-13 | `docs/security/sbom/`: backend (CycloneDX), dashboard (CycloneDX), MPC workspace (cargo metadata graph) |
 | SSRF socket-level DNS pinning (resolver + webhooks) | ✅ Closed 2026-11-13 | `waas/common/http_pinning.py`; validated IP is the connected IP, hostname preserved for Host/SNI/cert; unit + resolver-path tests |
 | Solana priority fees | ✅ Closed 2026-11-13 | Median of recent prioritization fees, hard cap 500k micro-lamports/CU, ComputeBudget instruction prepended; graceful zero when the cluster reports none |
+| Dashboard typecheck/tests/build + SDK contract tests | ✅ Closed locally 2026-12-07 | Dashboard 33 tests + build; Python SDK 5, TypeScript SDK 5; browser E2E/screenshot unrun (no browser binary in cell) |
 | CI green on `main` | ⚠️ Pending Phase 13 push | Workflow rewritten Phase 13 (locked installs, SQLite+PostgreSQL matrix, deploy checks, scans, SBOM); not yet run on GitHub for this phase — confirm in the GitHub UI after push |
 
 ## External evidence (owner actions — cannot be produced in-repo)

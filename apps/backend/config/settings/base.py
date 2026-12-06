@@ -142,6 +142,9 @@ REDIS_URL = env("REDIS_URL", "redis://localhost:6379/0")
 # Default state (and the state until the independent cryptographic
 # review passes): disabled, fail-closed signers.
 MPC_SIGNER_ENABLED = env_bool("MPC_SIGNER_ENABLED", False)
+# Prometheus-style /metrics is disabled unless a token is configured
+# (Phase 17); the token is a deployment secret, never a tenant credential.
+METRICS_TOKEN = env("METRICS_TOKEN", "")
 MPC_SIGNER_URL = env("MPC_SIGNER_URL", "")
 MPC_SIGNER_TOKEN = env("MPC_SIGNER_TOKEN", "")
 # Threshold for newly provisioned wallet keys (t-of-n across the

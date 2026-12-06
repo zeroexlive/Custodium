@@ -5,6 +5,7 @@ import type {
   ProjectBalances, Sweep, SweepDestinationEndpoint, SweepEndpointHistoryRow, TransactionLookup, DepositRecord, User, Wallet,
   Invoice, OrgMember, Plan, SessionInfo, UsageSnapshot, WalletAddress, WalletBalances,
   WebhookDelivery, WebhookEndpoint, WebhookEndpointCreated, WithdrawalPolicy, WithdrawalRequest,
+  PolicyRuleSet, PolicySimulation, ScopedHalt, TreasuryBatch, ReconciliationReport,
 } from './types'
 
 export class ApiError extends Error {
@@ -117,13 +118,15 @@ export const api = {
     request<{ deposits: DepositRecord[] }>('GET', `/wallets/${encodeURIComponent(walletId)}/deposits?project_id=${encodeURIComponent(projectId)}`),
 
   // Wallets (Phase 2 records; MPC key generation itself is Phase 3)
-  listWallets: async (filters: { project_id: string; external_customer_id?: string; status?: string }): Promise<Wallet[]> => {
+  listWallets: async (filters: { project_id: string; external_customer_id?: string; status?: string; purpose?: string; group_label?: string }): Promise<Wallet[]> => {
     const params = new URLSearchParams({ project_id: filters.project_id })
     if (filters.external_customer_id) params.set('external_customer_id', filters.external_customer_id)
     if (filters.status) params.set('status', filters.status)
+    if (filters.purpose) params.set('purpose', filters.purpose)
+    if (filters.group_label) params.set('group_label', filters.group_label)
     return listOf(await request<Wallet[] | { items: Wallet[] }>('GET', `/wallets?${params.toString()}`))
   },
-  createWallet: (payload: { project_id: string; label: string; external_customer_id?: string }) =>
+  createWallet: (payload: { project_id: string; label: string; external_customer_id?: string; purpose?: string; group_label?: string }) =>
     request<Wallet>('POST', '/wallets', payload),
   getWallet: (id: string) => request<Wallet>('GET', `/wallets/${encodeURIComponent(id)}`),
   /** Invalid transitions are rejected with 409 — e.g. a provisioning wallet
@@ -311,6 +314,68 @@ export const api = {
     listOf(await request<Invoice[] | { items: Invoice[] }>('GET', `/organizations/${encodeURIComponent(organizationId)}/invoices`)),
   markInvoicePaid: (invoiceId: string) =>
     request<{ id: string; status: string }>('POST', `/invoices/${encodeURIComponent(invoiceId)}/mark-paid`),
+
+  // Operations console (Phase 15 controls, Phase 17 GUI).
+  // Sensitive mutations require a fresh step-up on the server;
+  // the view collects it before calling these.
+  listPolicyRuleSets: async (projectId: string): Promise<PolicyRuleSet[]> =>
+    listOf(await request<PolicyRuleSet[] | { items: PolicyRuleSet[] }>(
+      'GET', `/projects/${encodeURIComponent(projectId)}/policy-rule-sets`)),
+  createPolicyRuleSet: (projectId: string, payload: {
+    scope: string; rules: Record<string, unknown>[];
+    wallet_id?: string; network?: string; asset_id?: string;
+  }) => request<PolicyRuleSet>(
+    'POST', `/projects/${encodeURIComponent(projectId)}/policy-rule-sets`, payload),
+  activatePolicyRuleSet: (projectId: string, ruleSetId: string) =>
+    request<PolicyRuleSet>('POST',
+      `/projects/${encodeURIComponent(projectId)}/policy-rule-sets/${encodeURIComponent(ruleSetId)}/activate`, {}),
+  rollbackPolicyRuleSet: (projectId: string, ruleSetId: string) =>
+    request<PolicyRuleSet>('POST',
+      `/projects/${encodeURIComponent(projectId)}/policy-rule-sets/${encodeURIComponent(ruleSetId)}/rollback`, {}),
+  simulatePolicy: (projectId: string, payload: {
+    wallet_id: string; network: string; asset_id: string;
+    amount: string; destination_class?: string;
+  }) => request<PolicySimulation>(
+    'POST', `/projects/${encodeURIComponent(projectId)}/policy-simulate`, payload),
+  listScopedHalts: async (projectId: string): Promise<ScopedHalt[]> =>
+    listOf(await request<ScopedHalt[] | { items: ScopedHalt[] }>(
+      'GET', `/projects/${encodeURIComponent(projectId)}/scoped-halts`)),
+  createScopedHalt: (projectId: string, payload: {
+    scope: string; scope_id?: string; reason: string;
+  }) => request<ScopedHalt>(
+    'POST', `/projects/${encodeURIComponent(projectId)}/scoped-halts`, payload),
+  releaseScopedHalt: (haltId: string, reason: string) =>
+    request<ScopedHalt>('POST',
+      `/scoped-halts/${encodeURIComponent(haltId)}/release`,
+      { active: false, reason }),
+  listTreasuryBatches: async (projectId: string): Promise<TreasuryBatch[]> =>
+    listOf(await request<TreasuryBatch[] | { items: TreasuryBatch[] }>(
+      'GET', `/projects/${encodeURIComponent(projectId)}/treasury-batches`)),
+  createTreasuryBatch: (projectId: string, withdrawalIds: string[], label: string) =>
+    request<TreasuryBatch>('POST',
+      `/projects/${encodeURIComponent(projectId)}/treasury-batches`,
+      { withdrawal_ids: withdrawalIds, label }),
+  approveTreasuryBatch: (projectId: string, batchId: string) =>
+    request<TreasuryBatch>('POST',
+      `/projects/${encodeURIComponent(projectId)}/treasury-batches/${encodeURIComponent(batchId)}/approve`, {}),
+  attachIntentBundle: (withdrawalId: string, intent: Record<string, unknown>,
+    approvalBundle: Record<string, unknown>[]) =>
+    request<{ id: string; bound_intent_hash: string }>('POST',
+      `/withdrawals/${encodeURIComponent(withdrawalId)}/intent-bundle`,
+      { intent, approval_bundle: approvalBundle }),
+  getReconciliation: (projectId: string, walletId: string, network: string) =>
+    request<ReconciliationReport>('GET',
+      `/projects/${encodeURIComponent(projectId)}/reconciliation?wallet_id=${encodeURIComponent(walletId)}&network=${encodeURIComponent(network)}`),
+
+  getPlatformHalt: () =>
+    request<{ active: boolean; reason: string; updated_at: string | null }>(
+      'GET', '/operator/platform-halt'),
+  setPlatformHalt: (active: boolean, reason: string) =>
+    request<{ active: boolean; reason: string }>(
+      'POST', '/operator/platform-halt', { active, reason }),
+  exportAuditLogsCsv: () => request<string>('GET', '/audit-logs/export'),
+  exportJournalCsv: (projectId: string) =>
+    request<string>('GET', `/projects/${encodeURIComponent(projectId)}/finance/journal-export`),
 
   // Team management (Phase 11)
   listMembers: async (organizationId: string) =>

@@ -23,7 +23,13 @@ from waas.modules.projects.models import Project
 from waas.modules.wallets.models import Wallet
 
 from .. import services
-from ..models import PolicyRuleSet, ScopedHalt, WithdrawalPolicy, WithdrawalRequest
+from ..models import (
+    PolicyRuleSet,
+    ScopedHalt,
+    TreasuryBatch,
+    WithdrawalPolicy,
+    WithdrawalRequest,
+)
 
 router = Router(tags=["operations"], auth=AnyAuth())
 dashboard_router = Router(tags=["operations-dashboard"], auth=DashboardAuth())
@@ -83,6 +89,43 @@ def _serialize(request_obj: WithdrawalRequest) -> dict:
         "chain_tx_hash": request_obj.chain_tx_hash,
         "refunded_amount": str(int(request_obj.refunded_amount)),
         "created_at": request_obj.created_at.isoformat(),
+        # Phase 17 approval-console visibility: exact asset identity
+        # (never symbol alone), the policy decision/trace that
+        # admitted the request, fee ceiling, expiry, and bound-intent
+        # presence. Approval-bundle signatures are never exposed.
+        "asset_id": str(request_obj.asset_id),
+        "asset_identity": (
+            f"{request_obj.network.slug}:"
+            f"{request_obj.asset.contract_or_mint_address or 'native'}"
+        ),
+        "policy_version": request_obj.policy_version,
+        "policy_decision": request_obj.policy_decision,
+        "fee_max_amount": (
+            str(int(request_obj.fee_max_amount))
+            if request_obj.fee_max_amount is not None else None
+        ),
+        "approvals_expires_at": (
+            request_obj.approvals_expires_at.isoformat()
+            if request_obj.approvals_expires_at else None
+        ),
+        "bound_intent_hash": request_obj.bound_intent_hash,
+        "bound_intent": request_obj.bound_intent,
+        "approval_bundle_count": len(request_obj.approval_bundle or []),
+        "requested_by_type": request_obj.requested_by_type,
+        "requested_by_id": request_obj.requested_by_id,
+        "batch_id": str(request_obj.batch_id) if request_obj.batch_id else None,
+        "dispatch_attempts": request_obj.dispatch_attempts,
+        "last_error_class": request_obj.last_error_class,
+        "approvals": [
+            {
+                "approver_id": str(a.approver_id),
+                "decision": a.decision,
+                "note": a.note,
+                "intent_fingerprint": a.intent_fingerprint,
+                "created_at": a.created_at.isoformat(),
+            }
+            for a in request_obj.approvals.all().order_by("created_at")
+        ],
     }
 
 
@@ -438,6 +481,22 @@ def _serialize_rule_set(rule_set: PolicyRuleSet) -> dict:
     }
 
 
+def _rule_set_visible(rule_set: PolicyRuleSet, project: Project) -> bool:
+    """A rule set is reachable from a project console only if it is
+    platform/network/asset scoped (operator-owned, shown for
+    transparency) or belongs to this project's org/project/wallets."""
+    if rule_set.is_platform or rule_set.network_id or rule_set.asset_id:
+        return True
+    if rule_set.organization_id == project.organization_id:
+        return True
+    if rule_set.project_id == project.id:
+        return True
+    return bool(
+        rule_set.wallet_id
+        and Wallet.objects.filter(id=rule_set.wallet_id, project=project).exists()
+    )
+
+
 @dashboard_router.get(
     "/projects/{project_id}/policy-rule-sets", response={200: list[dict], 404: dict}
 )
@@ -449,6 +508,9 @@ def list_rule_sets(request, project_id: str):
         Q(is_platform=True)
         | Q(organization_id=project.organization_id)
         | Q(project_id=project.id)
+        | Q(wallet__project_id=project.id)
+        | Q(network__isnull=False)
+        | Q(asset__isnull=False)
     ).order_by("-created_at")[:100]
     return [_serialize_rule_set(rs) for rs in rule_sets]
 
@@ -460,9 +522,11 @@ def list_rule_sets(request, project_id: str):
 def create_rule_set(request, project_id: str, payload: RuleSetIn):
     project = resolve_project(request, project_id)
     role = _membership_role(request, project)
-    if payload.scope == "platform":
+    if payload.scope in ("platform", "network", "asset"):
+        # These scopes bind every tenant; only platform operators
+        # may create them (Phase 17 authorization tightening).
         if not getattr(request.actor, "is_staff", False):
-            raise HttpError(403, "platform rule sets are an operator control")
+            raise HttpError(403, "this rule-set scope is an operator control")
     elif role not in (Membership.Role.OWNER, Membership.Role.ADMINISTRATOR):
         raise HttpError(403, "your role cannot create policy rule sets")
     _require_step_up(request)
@@ -499,8 +563,12 @@ def activate_rule_set(request, project_id: str, rule_set_id: str):
         raise HttpError(403, "your role cannot activate policy rule sets")
     _require_step_up(request)
     rule_set = PolicyRuleSet.objects.filter(id=rule_set_id).first()
-    if rule_set is None:
+    if rule_set is None or not _rule_set_visible(rule_set, project):
         raise HttpError(404, "rule set not found")
+    if (
+        rule_set.is_platform or rule_set.network_id or rule_set.asset_id
+    ) and not getattr(request.actor, "is_staff", False):
+        raise HttpError(403, "this rule-set scope is an operator control")
     try:
         updated = services.activate_policy_rule_set(
             rule_set=rule_set, actor=request.actor
@@ -547,6 +615,19 @@ def create_scoped_halt(request, project_id: str, payload: HaltIn2):
     scope_id = payload.scope_id
     if payload.scope == "project":
         scope_id = str(project.id)
+    elif payload.scope == "organization":
+        scope_id = str(project.organization_id)
+    elif payload.scope == "wallet":
+        if not Wallet.objects.filter(id=scope_id, project=project).exists():
+            raise HttpError(422, "wallet halt requires a wallet in this project")
+    elif payload.scope == "network":
+        network = BlockchainNetwork.objects.filter(slug=scope_id).first() or (
+            BlockchainNetwork.objects.filter(id=scope_id).first()
+            if scope_id.isdigit() else None
+        )
+        if network is None:
+            raise HttpError(422, "unknown network")
+        scope_id = str(network.id)
     try:
         halt = services.create_scoped_halt(
             scope=payload.scope, scope_id=scope_id,
@@ -567,6 +648,7 @@ def release_scoped_halt(request, halt_id: str, payload: HaltIn):
     halt = ScopedHalt.objects.filter(id=halt_id).first()
     if halt is None:
         raise HttpError(404, "halt not found")
+    _authorize_halt_release(request, halt)
     try:
         updated = services.release_scoped_halt(
             halt=halt, reason=payload.reason, actor=request.actor
@@ -623,3 +705,170 @@ def attach_intent_bundle(request, request_id: str, payload: IntentBundleIn):
     except services.OperationsError as exc:
         raise HttpError(422, str(exc)) from exc
     return {"id": str(updated.id), "bound_intent_hash": updated.bound_intent_hash}
+
+
+# ------------------------------------------- Phase 17 console endpoints
+
+
+def _authorize_halt_release(request, halt: ScopedHalt) -> None:
+    """Platform/organization/network halts are operator controls;
+    project/wallet halts need owner/administrator of that tenant.
+    Cross-tenant halts are indistinguishable from missing (404)."""
+    if halt.scope in ("platform", "organization", "network"):
+        if not getattr(request.actor, "is_staff", False):
+            raise HttpError(403, "this halt scope is an operator control")
+        return
+    if halt.scope == "project":
+        project = Project.objects.filter(id=halt.scope_id).first()
+    else:  # wallet
+        wallet = Wallet.objects.filter(id=halt.scope_id).select_related("project").first()
+        project = wallet.project if wallet else None
+    if project is None:
+        raise HttpError(404, "halt not found")
+    role = _membership_role(request, project)
+    if role is None and not getattr(request.actor, "is_staff", False):
+        raise HttpError(404, "halt not found")
+    if role not in (Membership.Role.OWNER, Membership.Role.ADMINISTRATOR) and not getattr(
+        request.actor, "is_staff", False
+    ):
+        raise HttpError(403, "your role cannot release halts")
+
+
+def _serialize_halt(halt: ScopedHalt) -> dict:
+    return {
+        "id": str(halt.id),
+        "scope": halt.scope,
+        "scope_id": halt.scope_id,
+        "active": halt.active,
+        "reason": halt.reason,
+        "created_by": str(halt.created_by_id),
+        "released_by": str(halt.released_by_id) if halt.released_by_id else None,
+        "release_reason": halt.release_reason,
+        "created_at": halt.created_at.isoformat(),
+        "released_at": halt.released_at.isoformat() if halt.released_at else None,
+    }
+
+
+@dashboard_router.get(
+    "/projects/{project_id}/scoped-halts", response={200: list[dict], 404: dict}
+)
+def list_scoped_halts(request, project_id: str):
+    """Halts that can affect this project: platform, its org,
+    the project itself, any network, and its wallets."""
+    project = resolve_project(request, project_id)
+    from django.db.models import Q
+
+    wallet_ids = [str(w) for w in Wallet.objects.filter(project=project).values_list("id", flat=True)]
+    halts = ScopedHalt.objects.filter(
+        Q(scope="platform")
+        | Q(scope="organization", scope_id=str(project.organization_id))
+        | Q(scope="project", scope_id=str(project.id))
+        | Q(scope="network")
+        | Q(scope="wallet", scope_id__in=wallet_ids)
+    ).order_by("-created_at")[:100]
+    return [_serialize_halt(h) for h in halts]
+
+
+@dashboard_router.post(
+    "/projects/{project_id}/policy-rule-sets/{rule_set_id}/rollback",
+    response={201: dict, 403: dict, 404: dict, 422: dict},
+)
+def rollback_rule_set(request, project_id: str, rule_set_id: str):
+    """Copy an old version into a new draft (dual activation still
+    required); history is never rewritten."""
+    project = resolve_project(request, project_id)
+    role = _membership_role(request, project)
+    if role not in (Membership.Role.OWNER, Membership.Role.ADMINISTRATOR) and not getattr(
+        request.actor, "is_staff", False
+    ):
+        raise HttpError(403, "your role cannot roll back policy rule sets")
+    _require_step_up(request)
+    rule_set = PolicyRuleSet.objects.filter(id=rule_set_id).first()
+    if rule_set is None or not _rule_set_visible(rule_set, project):
+        raise HttpError(404, "rule set not found")
+    if (
+        rule_set.is_platform or rule_set.network_id or rule_set.asset_id
+    ) and not getattr(request.actor, "is_staff", False):
+        raise HttpError(403, "this rule-set scope is an operator control")
+    draft = services.rollback_policy_rule_set(rule_set=rule_set, actor=request.actor)
+    return 201, _serialize_rule_set(draft)
+
+
+def _serialize_batch(batch: TreasuryBatch) -> dict:
+    return {
+        "id": str(batch.id),
+        "project_id": str(batch.project_id),
+        "label": batch.label,
+        "status": batch.status,
+        "created_by": str(batch.created_by_id),
+        "approved_by": str(batch.approved_by_id) if batch.approved_by_id else None,
+        "created_at": batch.created_at.isoformat(),
+        "members": [
+            _serialize(member)
+            for member in batch.withdrawals.select_related(
+                "network", "asset", "fee_asset", "wallet"
+            ).order_by("created_at")
+        ],
+    }
+
+
+@dashboard_router.get(
+    "/projects/{project_id}/treasury-batches", response={200: list[dict], 404: dict}
+)
+def list_treasury_batches(request, project_id: str):
+    project = resolve_project(request, project_id)
+    batches = (
+        TreasuryBatch.objects.filter(project=project)
+        .prefetch_related("withdrawals")
+        .order_by("-created_at")[:100]
+    )
+    return [_serialize_batch(b) for b in batches]
+
+
+@dashboard_router.post(
+    "/projects/{project_id}/treasury-batches/{batch_id}/approve",
+    response={200: dict, 403: dict, 404: dict, 422: dict},
+)
+def approve_treasury_batch(request, project_id: str, batch_id: str):
+    """Dual approval: the batch creator cannot approve it
+    (enforced in the service); step-up required."""
+    project = resolve_project(request, project_id)
+    role = _membership_role(request, project)
+    if role not in (
+        Membership.Role.OWNER, Membership.Role.ADMINISTRATOR,
+        Membership.Role.FINANCE_OPERATOR,
+    ):
+        raise HttpError(403, "your role cannot approve treasury batches")
+    _require_step_up(request)
+    batch = TreasuryBatch.objects.filter(id=batch_id, project=project).first()
+    if batch is None:
+        raise HttpError(404, "batch not found")
+    try:
+        updated = services.approve_treasury_batch(batch=batch, actor=request.actor)
+    except services.OperationsError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return _serialize_batch(updated)
+
+
+@dashboard_router.get(
+    "/projects/{project_id}/reconciliation",
+    response={200: dict, 403: dict, 404: dict, 422: dict},
+)
+def reconciliation(request, project_id: str, wallet_id: str = "", network: str = ""):
+    """Per-wallet/network/asset reconciliation for the console.
+    The network-wide report aggregates pooled custody across
+    tenants, so it is staff-only; tenants get their wallet report."""
+    project = resolve_project(request, project_id)
+    net = BlockchainNetwork.objects.filter(slug=network).first()
+    if net is None:
+        raise HttpError(422, "unknown network")
+    from waas.modules.indexing import services as indexing_services
+
+    if wallet_id:
+        wallet = Wallet.objects.filter(id=wallet_id, project=project).first()
+        if wallet is None:
+            raise HttpError(404, "wallet not found")
+        return indexing_services.wallet_reconciliation_report(wallet=wallet, network=net)
+    if not getattr(request.actor, "is_staff", False):
+        raise HttpError(403, "network-wide reconciliation is an operator view")
+    return indexing_services.reconciliation_report(network=net)

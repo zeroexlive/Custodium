@@ -1,10 +1,22 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
+import { useMutation, useQuery } from '@tanstack/vue-query'
 import { api } from '@/api/client'
 import Card from '@/components/ui/Card.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
+import Button from '@/components/ui/Button.vue'
 
 const logs = useQuery({ queryKey: ['audit-logs'], queryFn: api.listAuditLogs, retry: false })
+const exportCsv = useMutation({
+  mutationFn: api.exportAuditLogsCsv,
+  onSuccess: (csv) => {
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'audit-logs.csv'
+    link.click()
+    URL.revokeObjectURL(url)
+  },
+})
 </script>
 <template>
   <div class="space-y-6">
@@ -14,6 +26,11 @@ const logs = useQuery({ queryKey: ['audit-logs'], queryFn: api.listAuditLogs, re
         Security and operations events recorded by the backend for your
         organizations — the most recent 100. The full log exports as CSV
         from the API (<code>GET /audit-logs/export</code>).
+      </p>
+      <Button class="mt-3" variant="secondary" :disabled="exportCsv.isPending.value"
+        @click="exportCsv.mutate()">Download audit CSV</Button>
+      <p v-if="exportCsv.isError.value" role="alert" class="mt-2 text-sm text-danger">
+        {{ (exportCsv.error.value as Error).message }}
       </p>
     </div>
     <Card>

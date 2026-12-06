@@ -17,6 +17,8 @@ const projectId = ref('')
 // Create-wallet form (creates a Phase 2 wallet record in the selected project)
 const label = ref('')
 const externalCustomerId = ref('')
+const purpose = ref('general')
+const groupLabel = ref('')
 
 // List filters — applied explicitly so typing does not spam the API
 const customerFilter = ref('')
@@ -54,6 +56,8 @@ const create = useMutation({
     project_id: projectId.value,
     label: label.value.trim(),
     external_customer_id: externalCustomerId.value.trim(),
+    purpose: purpose.value,
+    group_label: groupLabel.value.trim(),
   }),
   onSuccess: async () => {
     label.value = ''; externalCustomerId.value = ''
@@ -110,6 +114,17 @@ function statusTone(status: WalletStatus): 'success' | 'warning' | 'danger' | 'n
           <Input id="wallet-label" v-model="label" label="Wallet label" required />
           <Input id="wallet-customer" v-model="externalCustomerId" label="External customer ID (optional)"
             placeholder="Your own customer reference, e.g. cust_123" />
+          <div class="space-y-1">
+            <label for="wallet-purpose" class="block text-sm font-medium">Purpose</label>
+            <select id="wallet-purpose" v-model="purpose" class="w-full rounded border border-gray-300 dark:border-gray-600 bg-surface px-3 py-2 text-sm">
+              <option value="general">General</option>
+              <option value="deposit">Deposit</option>
+              <option value="treasury">Treasury</option>
+              <option value="payout">Payout</option>
+              <option value="reserve">Reserve</option>
+            </select>
+          </div>
+          <Input id="wallet-group" v-model="groupLabel" label="Group label (optional)" />
           <Button type="submit" :disabled="create.isPending.value">Create wallet</Button>
           <p v-if="create.isError.value" role="alert" class="text-sm text-danger">{{ (create.error.value as Error).message }}</p>
           <p class="text-xs text-ink-muted">Creates an MPC-threshold wallet record. Key generation runs in Phase 3;
@@ -142,7 +157,7 @@ function statusTone(status: WalletStatus): 'success' | 'warning' | 'danger' | 'n
             <thead><tr class="text-left border-b">
               <th scope="col" class="py-2 pr-3">Label</th><th scope="col" class="py-2 pr-3">External customer</th>
               <th scope="col" class="py-2 pr-3">Status</th><th scope="col" class="py-2 pr-3">MPC key references</th>
-              <th scope="col" class="py-2 pr-3">Policy</th><th scope="col" class="py-2 pr-3">Created</th>
+              <th scope="col" class="py-2 pr-3">Purpose / group</th><th scope="col" class="py-2 pr-3">Policy</th><th scope="col" class="py-2 pr-3">Created</th>
               <th scope="col" class="py-2">Actions</th>
             </tr></thead>
             <tbody>
@@ -155,6 +170,7 @@ function statusTone(status: WalletStatus): 'success' | 'warning' | 'danger' | 'n
                   <div>ECDSA: {{ w.key_generation.ecdsa_key_ref ?? 'not generated yet' }}</div>
                   <div>Ed25519: {{ w.key_generation.ed25519_key_ref ?? 'not generated yet' }}</div>
                 </td>
+                <td class="py-2 pr-3">{{ w.purpose ?? 'general' }}{{ w.group_label ? ` · ${w.group_label}` : '' }}</td>
                 <td class="py-2 pr-3">{{ w.policy_name ? `${w.policy_name} (v${w.policy_version})` : '—' }}</td>
                 <td class="py-2 pr-3 font-mono text-xs">{{ w.created_at ?? '—' }}</td>
                 <td class="py-2">

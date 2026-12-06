@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "custodium-sdk"
+version = "0.1.0"
+description = "Custodium WaaS API client (HMAC machine-key auth, integer base units)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "Proprietary" }
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["custodium_sdk"]

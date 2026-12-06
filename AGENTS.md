@@ -78,7 +78,9 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
 | 13 | Reproducible Verification & Baseline Security (v2.0) | Implemented + Tested locally 2026-12-06 on branch `phase-13-baseline-security` (A04/A05/A10 fixed, A12 partial; see history + evidence matrix). CI run on GitHub pending push; not Security Reviewed / Production Approved |
 | 14 | MPC Authorization & Key Lifecycle (v2.0) | Implemented + Tested locally 2026-12-06 on branch `phase-14-mpc-authorization` (A01/A02/A06/A07/A09 implemented, A12 partial; exit open: independent review, chain payload reconstruction, multi-host TLS rehearsal, cargo-audit). Not Security Reviewed / Production Approved; signing disabled |
 | 15 | Financial Integrity & Policy Engine (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-15-financial-integrity` (A03/A08 implemented; policy engine, scoped halts, leases/outbox, wallet reconciliation; intent supply partial — chain sign-site consumption remains Phase 16). Not Security Reviewed / Production Approved; signing disabled |
-| 16–20 | Five-chain qualification → release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
+| 16 | Five-chain qualification (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-16-chain-qualification`, merged PR #33 (`0770340`); exit NOT met — funded testnet qualification blocked, A11 partial. Not Security Reviewed / Production Approved; signing disabled |
+| 17 | Enterprise Console, Developer Platform & Operations (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-17-console-sdk-ops` (Operations console GUI, Python/TS SDKs, OpenAPI contract, metrics; browser E2E/screenshot unrun — no browser in cell, exit not fully met). Not Security Reviewed / Production Approved; signing disabled |
+| 18–20 | Release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
 
 ## Environment notes (this dev VM, 2026-11-12)
 
@@ -1783,3 +1785,51 @@ a separate written approval decision; neither exists.
   nonce, TON V5/bounce/storage, fee ledger posting, GitHub CI
   for this phase. Status unchanged: NOT Security Reviewed,
   NOT Production Approved, production signing OFF.
+
+### 2026-12-07 — Phase 17: enterprise console, SDKs & operations (Master Prompt v2.0)
+
+- Base `main` `0770340` (Phase 16 merge, PR #33); branch
+  `phase-17-console-sdk-ops`; no workflow-file change (Phase 13
+  workflow update still owner-paste pending).
+  Evidence: `docs/security/phase-17-evidence-matrix.md`.
+- Console: new dashboard Operations view wired to real APIs —
+  approvals queue with asset identity/policy trace/fee ceiling/
+  expiry/intent hash, intent-bundle attach, policy rule sets
+  (create/activate/rollback/simulate), scoped halts, treasury
+  batches with dual approval, wallet reconciliation, platform
+  halt (staff), journal CSV export; audit CSV download; wallet
+  purpose/group labels (wallets 0005, operational only — no
+  hot/warm/cold enforcement claimed). Step-up collected in-memory
+  for sensitive mutations.
+- Backend: halt/batch list, batch dual-approve, rule-set
+  rollback, tenant-scoped reconciliation endpoints; withdrawal
+  serialization exposes policy/intent metadata (never bundle
+  signatures). Authorization tightening: network/asset rule sets
+  and platform/org/network halts operator-only; halt release and
+  rule-set activation/rollback verify tenant scope.
+- Developer platform: installable Python SDK (`custodium-sdk`)
+  and TypeScript SDK (`@custodium/sdk`) — HMAC test vectors,
+  error taxonomy, idempotent-only retries, webhook verification,
+  integer-string amounts; generated OpenAPI contract (94 paths)
+  + Postman collection (`scripts/export_openapi.py`);
+  `docs/api/versioning.md` compatibility/deprecation policy.
+- Operations: token-gated `/metrics` (disabled unless
+  `METRICS_TOKEN` set; aggregate counts, no tenant labels);
+  synthetic app-level backup/restore rehearsal test; monitoring/
+  DR/deployment docs updated with honest implemented/unrun split.
+- Verified locally (exact): backend SQLite **299 passed /
+  7 skipped**; PostgreSQL (local pgserver) **306 passed /
+  0 skipped**; dashboard typecheck clean, **33 tests passed**,
+  production build succeeds; Python SDK **5 passed** + wheel
+  built/installed to scratch; TypeScript SDK strict tsc build +
+  **5 tests passed** (dashboard's TypeScript; SDK npm install
+  unrun); Ruff clean on touched paths; migrations check clean.
+- NOT verified / open: browser E2E and dashboard screenshot
+  (no Chromium/Firefox/Playwright/Puppeteer binary in this cell;
+  no mockup substituted — Phase 17 exit not fully met), SSO/
+  SCIM (design review + owner decision required), wider webhook
+  event taxonomy (only 5 emitted types), OTEL/alerting/measured
+  SLOs, PostgreSQL PITR/six-host/share-restore drills,
+  consolidation-schedule API/GUI, independent review, GitHub CI
+  for this phase. Status unchanged: NOT Security Reviewed, NOT
+  Production Approved, production signing OFF.
