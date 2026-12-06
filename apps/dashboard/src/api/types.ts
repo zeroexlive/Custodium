@@ -111,6 +111,7 @@ export interface Wallet {
   id: string; project_id: string; label: string; external_customer_id: string;
   wallet_type: string; status: WalletStatus;
   key_generation: { ecdsa_key_ref: string | null; ed25519_key_ref: string | null };
+  purpose?: string; group_label?: string;
   policy_name: string; policy_version: string;
   created_at?: string | null;
 }
@@ -152,6 +153,52 @@ export interface WithdrawalRequest {
   approvals_required: number; approvals_received: number;
   service_fee: string; actual_fee: string | null; fee_asset: string | null;
   chain_tx_hash: string; refunded_amount: string; created_at: string;
+  asset_id?: string; asset_identity?: string;
+  policy_version?: string;
+  policy_decision?: { action?: string; trace?: unknown[]; [key: string]: unknown };
+  fee_max_amount?: string | null;
+  approvals_expires_at?: string | null;
+  bound_intent_hash?: string;
+  bound_intent?: Record<string, unknown>;
+  approval_bundle_count?: number;
+  requested_by_type?: string; requested_by_id?: string;
+  batch_id?: string | null;
+  dispatch_attempts?: number; last_error_class?: string;
+  approvals?: { approver_id: string; decision: string; note: string;
+    intent_fingerprint: string; created_at: string }[];
+}
+
+/** Phase 15/17 operations console. Amounts stay integer strings. */
+export interface PolicyRuleSet {
+  id: string; scope: string; version: number; version_label: string;
+  status: string; rules: Record<string, unknown>[];
+  created_by: string; activated_by: string | null;
+}
+export interface PolicySimulation {
+  action: string; approvals_required: number | null;
+  fee_ceiling: string | null; matched_rule_ids: string[];
+  trace: { rule_id?: string; matched?: boolean; [key: string]: unknown }[];
+}
+export interface ScopedHalt {
+  id: string; scope: string; scope_id: string; active: boolean;
+  reason: string; created_by: string; released_by: string | null;
+  release_reason: string; created_at: string; released_at: string | null;
+}
+export interface TreasuryBatch {
+  id: string; project_id: string; label: string; status: string;
+  created_by: string; approved_by: string | null; created_at: string;
+  members: WithdrawalRequest[];
+}
+export interface ReconciliationReport {
+  wallet_id?: string; project_id?: string; network: string;
+  ledger_scope?: string;
+  assets: {
+    asset: string; contract_or_mint_address: string | null;
+    observed_deposits: string; settled_withdrawals: string;
+    expected_wallet_custody?: string; expected_custody?: string;
+    ledger_customer_claim?: string; ledger_custody?: string;
+    difference: string; balanced: boolean;
+  }[];
 }
 
 export interface WithdrawalPolicy {

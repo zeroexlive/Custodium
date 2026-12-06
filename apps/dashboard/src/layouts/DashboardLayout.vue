@@ -44,6 +44,7 @@ const groups: NavGroup[] = [
     items: [
       { to: '/blacklist', label: 'Blacklist', icon: 'ban' },
       { to: '/withdrawals', label: 'Withdrawals', icon: 'arrow-up-circle' },
+      { to: '/operations', label: 'Operations', icon: 'sliders' },
       { to: '/webhooks', label: 'Webhooks', icon: 'webhook' },
       { to: '/team', label: 'Team', icon: 'users' },
       { to: '/billing', label: 'Billing', icon: 'card' },
