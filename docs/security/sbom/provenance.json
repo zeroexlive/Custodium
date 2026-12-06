@@ -1,0 +1,26 @@
+{
+  "generated_at": "2026-12-06T22:44:40.552607+00:00",
+  "generator": "custodium-generate-sbom/1",
+  "git_head": "efca742ebd8299a0b010e78ed96f24ca1b9155e3",
+  "note": "Inventory evidence only; not a vulnerability audit. Production signing remains OFF.",
+  "sources": [
+    {
+      "component_count": 63,
+      "lockfile": "apps/backend/uv.lock",
+      "sbom": "docs/security/sbom/backend-python.cdx.json",
+      "sha256": "296cad979726c8b6b0f83faadf86960c67ec5ee6716d74be6d8d4d56c899c743"
+    },
+    {
+      "component_count": 340,
+      "lockfile": "apps/dashboard/package-lock.json",
+      "sbom": "docs/security/sbom/dashboard-npm.cdx.json",
+      "sha256": "b2ce49bd08dc003c9ca94f8b42ba4868f69abadd751aa9edd0644fab10b69534"
+    },
+    {
+      "component_count": 286,
+      "lockfile": "services/mpc/Cargo.lock",
+      "sbom": "docs/security/sbom/mpc-rust.cdx.json",
+      "sha256": "5085e1de9133380a1250d6ab233aff143d033b5c11ce4335d9d064214c5c3ebb"
+    }
+  ]
+}
