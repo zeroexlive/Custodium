@@ -81,10 +81,11 @@ WaaS products are compared on). Status meanings:
 - **Key refresh for cggmp24** — the pinned library has none; the
   compensating control (re-key + migrate) is a review decision,
   recorded in the MPC review package.
-- **mTLS between signer nodes** — documented limitation of the
-  signer transport (`docs/architecture/production-signer.md`);
-  bearer tokens today, mTLS is pre-production hardening tracked
-  in the readiness checklist.
+- **Signer transport identity** — per-node identity signatures
+  + HTTPS peer enforcement implemented Phase 14; multi-host
+  TLS/mesh rehearsal remains pre-production hardening. Bound-
+  intent approval quorum implemented; chain payload
+  reconstruction and independent review remain open.
 - **Dashboard UI for the newest endpoints** — DONE 2026-11-13:
   Security view (2FA enrollment + the two-step login challenge),
   Address Book (with the allowlist-required toggle), Sweep

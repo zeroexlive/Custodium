@@ -37,6 +37,7 @@ from waas.modules.evm.keys import address_from_public_key as evm_address_from_pu
 from waas.modules.evm.signing import SigningUnavailable
 from waas.modules.mpcsigner.client import (
     SignerServiceClient,
+    SignerServiceError,
     default_client,
     key_id_for,
     signer_enabled,
@@ -54,7 +55,12 @@ from waas.modules.wallets.services import record_derived_address
 
 
 class ProvisioningUnavailable(Exception):
-    """Provisioning cannot proceed; the wallet is left unchanged."""
+    """Provisioning cannot proceed. ``code`` carries the signer
+    service's typed error code when one was returned."""
+
+    def __init__(self, message: str, *, code: str = ""):
+        super().__init__(message)
+        self.code = code
 
 
 def _get_or_create_key(
@@ -64,17 +70,22 @@ def _get_or_create_key(
     DKG ceremony) when the signer service does not have it yet."""
     try:
         return client.get_key(key_id)
+    except SignerServiceError as exc:
+        if exc.status != 404:
+            raise ProvisioningUnavailable(str(exc), code=exc.code) from exc
     except SigningUnavailable as exc:
-        if "404" not in str(exc):
-            raise ProvisioningUnavailable(str(exc)) from exc
+        raise ProvisioningUnavailable(str(exc)) from exc
     try:
         return client.create_key(key_id, curve, threshold)
-    except SigningUnavailable as exc:
-        if "409" in str(exc):  # created concurrently; fetch it
+    except SignerServiceError as exc:
+        if exc.code in ("key_generating", "key_conflict"):
+            # Created concurrently; fetch the agreed metadata.
             try:
                 return client.get_key(key_id)
             except SigningUnavailable as get_exc:
                 raise ProvisioningUnavailable(str(get_exc)) from get_exc
+        raise ProvisioningUnavailable(str(exc), code=exc.code) from exc
+    except SigningUnavailable as exc:
         raise ProvisioningUnavailable(str(exc)) from exc
 
 
@@ -129,10 +140,32 @@ def provision_wallet(
     threshold = int(getattr(settings, "MPC_SIGNER_THRESHOLD", 2))
     ecdsa_key_id = key_id_for(wallet, "ecdsa")
     ed25519_key_id = key_id_for(wallet, "ed25519")
-    ecdsa_meta = _get_or_create_key(client, ecdsa_key_id, "secp256k1", threshold)
-    ed25519_meta = _get_or_create_key(client, ed25519_key_id, "ed25519", threshold)
+    # Lifecycle mirror: generating before the ceremonies (outside
+    # any transaction), recovery_required on partial failure —
+    # never silently re-keyed, active only on full agreement.
+    wallet.ecdsa_key_state = Wallet.KeyState.GENERATING
+    wallet.ed25519_key_state = Wallet.KeyState.GENERATING
+    wallet.save(update_fields=["ecdsa_key_state", "ed25519_key_state", "updated_at"])
+    try:
+        ecdsa_meta = _get_or_create_key(client, ecdsa_key_id, "secp256k1", threshold)
+        ed25519_meta = _get_or_create_key(client, ed25519_key_id, "ed25519", threshold)
+    except ProvisioningUnavailable:
+        wallet.ecdsa_key_state = Wallet.KeyState.RECOVERY_REQUIRED
+        wallet.ed25519_key_state = Wallet.KeyState.RECOVERY_REQUIRED
+        wallet.save(
+            update_fields=["ecdsa_key_state", "ed25519_key_state", "updated_at"]
+        )
+        raise
     if ecdsa_meta.get("curve") != "secp256k1" or ed25519_meta.get("curve") != "ed25519":
-        raise ProvisioningUnavailable("signer service returned unexpected key metadata")
+        wallet.ecdsa_key_state = Wallet.KeyState.RECOVERY_REQUIRED
+        wallet.ed25519_key_state = Wallet.KeyState.RECOVERY_REQUIRED
+        wallet.save(
+            update_fields=["ecdsa_key_state", "ed25519_key_state", "updated_at"]
+        )
+        raise ProvisioningUnavailable(
+            "signer service returned unexpected key metadata",
+            code="key_agreement_failed",
+        )
     addresses = derive_family_addresses(
         ecdsa_public_key=bytes.fromhex(ecdsa_meta["public_key"]),
         ed25519_public_key=bytes.fromhex(ed25519_meta["public_key"]),
@@ -154,10 +187,13 @@ def provision_wallet(
         wallet.ecdsa_public_key = ecdsa_public_hex
         wallet.ed25519_public_key = ed25519_public_hex
         wallet.status = Wallet.Status.ACTIVE
+        wallet.ecdsa_key_state = Wallet.KeyState.ACTIVE
+        wallet.ed25519_key_state = Wallet.KeyState.ACTIVE
         wallet.save(
             update_fields=[
                 "ecdsa_key_ref", "ed25519_key_ref",
                 "ecdsa_public_key", "ed25519_public_key",
+                "ecdsa_key_state", "ed25519_key_state",
                 "status", "updated_at",
             ]
         )

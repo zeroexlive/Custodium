@@ -4,7 +4,7 @@
 //! one encrypted share per key; shares are never written to the
 //! application database, never logged, and never leave the node.
 //! Participant nodes exchange protocol messages directly with each
-//! other over an authenticated HTTP transport; any node can act as
+//! other over identity-signed peer transport; any node can act as
 //! the *coordinator* for a ceremony (starting sessions on peers and
 //! collecting public results) without ever seeing other nodes'
 //! shares.
@@ -15,9 +15,11 @@
 //! independent cryptographic review (docs/mpc/review/) passes.
 
 pub mod api;
+pub mod authorization;
 pub mod config;
 pub mod ecdsa;
 pub mod frost;
+pub mod identity;
 pub mod node;
 pub mod store;
 pub mod transport;

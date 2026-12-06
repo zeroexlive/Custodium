@@ -15,10 +15,11 @@ HTTP, exactly as an operator rehearsing a deployment would:
      TRON via Base58Check, Solana via base58 — recomputed here,
      not via the backend's helpers; TON checked for raw form,
      its derivation being differentially verified in Phase 8),
-  5. backend-initiated threshold signatures through the REAL
-     dispatch factories: an ECDSA signature recovered against the
-     wallet's EVM address, and an Ed25519 signature verified
-     against the FROST group key.
+  5. blind backend signing refusal: since Phase 14 the dispatch
+     factories cannot obtain a signature without a bound intent
+     plus approval-authority quorum, so this rehearsal asserts
+     the refusal (authorized signing is covered by the Rust
+     service tests with synthetic approval authorities).
 
 Everything is throwaway: state lives under
 ~/custodium-rehearsal/<timestamp>/ and all processes are torn
@@ -128,6 +129,20 @@ def main() -> int:
     try:
         # --- 1. signer nodes -------------------------------------------------
         peer_list = ",".join(f"http://127.0.0.1:{p}" for p in SIGNER_PORTS)
+        identity_files = []
+        public_keys = []
+        for i in range(len(SIGNER_PORTS)):
+            identity = RUN_DIR / f"peer-identity-{i}.key"
+            # Synthetic scalar (small top byte keeps it canonical).
+            identity.write_text((bytes([9 + i]) * 32).hex())
+            identity_files.append(identity)
+            done = subprocess.run(
+                [str(SIGNER_BIN), "identity-public-key", str(identity)],
+                capture_output=True, text=True, timeout=60,
+            )
+            assert done.returncode == 0, done.stderr
+            public_keys.append(done.stdout.strip())
+        peer_public = ";".join(f"{i}={k}" for i, k in enumerate(public_keys))
         for i, port in enumerate(SIGNER_PORTS):
             store = RUN_DIR / f"node{i}"
             store.mkdir()
@@ -266,24 +281,22 @@ def main() -> int:
         )
         print("addresses verified independently (EVM/TRON/Solana)")
 
-        # --- 5. backend-initiated threshold signatures -------------------------
+        # --- 5. blind signing must refuse (Phase 14) ---------------------------
         snippet = (
             "import hashlib, json\n"
             "from waas.modules.wallets.models import Wallet\n"
             "from waas.modules.operations.dispatch import default_ecdsa_signer, default_ed25519_signer\n"
-            "from waas.modules.evm.keys import find_recovery_id, recover_address\n"
             f"w = Wallet.objects.get(id='{wallet['id']}')\n"
-            "es = default_ecdsa_signer()\n"
-            "digest = hashlib.sha256(b'custodium provisioning rehearsal').digest()\n"
-            "r, s = es.sign_digest(w, digest)\n"
-            "v = find_recovery_id(digest, r, s, es.wallet_public_key(w))\n"
-            "recovered = recover_address(digest, r, s, v)\n"
-            "fs = default_ed25519_signer()\n"
-            "msg = b'custodium provisioning rehearsal'\n"
-            "sig = fs.sign_message(w, msg)\n"
-            "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey\n"
-            "Ed25519PublicKey.from_public_bytes(fs.wallet_public_key(w)).verify(sig, msg)\n"
-            "print('REHEARSAL_JSON ' + json.dumps({'recovered': recovered, 'ed25519_verified': True}))\n"
+            "refused = []\n"
+            "try:\n"
+            "    default_ecdsa_signer().sign_digest(w, hashlib.sha256(b'x').digest())\n"
+            "except Exception as exc:\n"
+            "    refused.append(str(exc))\n"
+            "try:\n"
+            "    default_ed25519_signer().sign_message(w, b'x')\n"
+            "except Exception as exc:\n"
+            "    refused.append(str(exc))\n"
+            "print('REHEARSAL_JSON ' + json.dumps({'blind_refusals': refused}))\n"
         )
         done = subprocess.run(
             [py, "manage.py", "shell", "-c", snippet],
@@ -298,13 +311,10 @@ def main() -> int:
             print(done.stdout[-2000:], done.stderr[-2000:])
             return 1
         proof = json.loads(marker[0].split("REHEARSAL_JSON ", 1)[1])
-        assert proof["recovered"].lower() == addresses["ethereum"].lower(), proof
-        assert proof["ed25519_verified"] is True
-        checks["backend_signing"] = {
-            "ecdsa_recovered_address": proof["recovered"],
-            "ed25519_verified": True,
-        }
-        print("backend-initiated threshold signatures verified (ECDSA + Ed25519)")
+        assert len(proof["blind_refusals"]) == 2, proof
+        assert all("blind" in msg for msg in proof["blind_refusals"]), proof
+        checks["blind_signing_refused"] = proof["blind_refusals"]
+        print("blind backend signing refused as required (Phase 14)")
 
         (RUN_DIR / "rehearsal-record.json").write_text(json.dumps(checks, indent=2))
         print(f"REHEARSAL PASSED — record: {RUN_DIR}/rehearsal-record.json")

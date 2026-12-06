@@ -156,3 +156,10 @@ Re-open this ADR if any of the following occurs:
   materially changes the assurance picture.
 - Before ANY production signing, mainnet funds, or external custody
   claim — a superseding ADR with completed review is mandatory.
+
+## Superseded (2026-12-06)
+
+The cggmp21 candidate designation above is superseded by
+ADR 0008: cggmp21 is rejected at any version and
+cggmp24 alpha is a review candidate only, with production
+signing disabled.

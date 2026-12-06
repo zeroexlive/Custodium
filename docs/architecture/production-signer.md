@@ -1,6 +1,6 @@
 # Production signer service
 
-Status: **Implemented + Tested locally (2026-11-13). NOT Security
+Status: **Implemented + Tested locally (2026-11-13; Phase 14 authorization/identity/lifecycle 2026-12-06). NOT Security
 Reviewed, NOT Production Approved.** Built at William's direction
 so that the independent cryptographic review has an implementation
 to review. Activation in the Django wiring stays behind an
@@ -23,11 +23,16 @@ each of S4/S5/S6). Each node:
 - stores only public metadata in plaintext (curve, threshold,
   group public key);
 - exchanges protocol messages **directly with peer nodes** over
-  HTTP authenticated by a cluster bearer token
+  identity-signed requests (per-node Ed25519 peer identity +
+  cluster token as second factor; HTTPS peer URLs enforced)
   (`POST /internal/inbox`); broadcast goes to all peers except the
   sender, mirroring `round_based` semantics;
 - exposes a client API (`/v1/*`, API bearer token): create key
-  (DKG), get public key, sign. The node receiving a client request
+  (DKG, idempotent/async), get public key, lifecycle state
+  (separate admin token), and sign — signing requires a bound
+  intent plus approval-authority quorum signatures verified by
+  every participating signer; blind digest/message signing is
+  refused. The node receiving a client request
   acts as **coordinator** — it starts sessions on the participating
   peers and collects public results. The coordinator never
   receives, relays, or logs key shares: CGGMP messages travel
@@ -143,3 +148,15 @@ against real signer processes and a real backend server; the
 - FROST signing broadcasts commitments to all nodes (including
   non-quorum nodes, whose inboxes buffer them unread); harmless
   but visible in the code for reviewer attention.
+
+## Phase 14 update (2026-12-06)
+
+Independent authorization (A01), per-node peer identity (A02),
+health-aware quorum selection (A06), bounded
+queues/registries/deadlines (A07), typed provisioning errors +
+key lifecycle states + async operations (A09), and CLI-only
+encrypted backup/restore are implemented and locally tested;
+see `docs/security/phase-14-evidence-matrix.md` and ADR 0008.
+Still open: independent review, per-chain payload
+reconstruction (Phase 16), multi-host TLS/mesh rehearsal,
+cargo-audit evidence. Signing stays disabled.

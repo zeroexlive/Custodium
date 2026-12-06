@@ -138,6 +138,171 @@ impl ShareStore {
     pub fn has_secret(&self, name: &str) -> bool {
         self.enc_path(name).exists()
     }
+
+    /// Delete a public metadata artifact if present.
+    pub fn delete_public(&self, name: &str) -> SvcResult<()> {
+        let path = self.meta_path(name);
+        if path.exists() {
+            fs::remove_file(path).map_err(err)?;
+        }
+        Ok(())
+    }
+
+    /// Names of public artifacts with the given prefix.
+    pub fn list_public(&self, prefix: &str) -> SvcResult<Vec<String>> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(&self.dir).map_err(err)? {
+            let entry = entry.map_err(err)?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            if let Some(stem) = name.strip_suffix(".json") {
+                if stem.starts_with(prefix) {
+                    out.push(stem.to_string());
+                }
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    fn artifact_names(&self) -> SvcResult<Vec<String>> {
+        let mut out = Vec::new();
+        for entry in fs::read_dir(&self.dir).map_err(err)? {
+            let entry = entry.map_err(err)?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            if name.ends_with(".enc") || name.ends_with(".json") {
+                out.push(name);
+            }
+        }
+        out.sort();
+        Ok(out)
+    }
+
+    /// Export an authenticated, encrypted backup bundle of this
+    /// node's store (Phase 14 recovery). Artifacts are already
+    /// encrypted at rest; the whole bundle is additionally
+    /// AEAD-encrypted under a distinct backup key and carries a
+    /// SHA-256 manifest. The bundle is still share material in
+    /// custody terms: it is produced only by local operator
+    /// action (CLI), never through the HTTP API.
+    pub fn export_backup(&self, backup_key_file: &Path) -> SvcResult<Vec<u8>> {
+        let cipher = backup_cipher(backup_key_file)?;
+        let mut artifacts = Vec::new();
+        for name in self.artifact_names()? {
+            let bytes = fs::read(self.dir.join(&name)).map_err(err)?;
+            artifacts.push(serde_json::json!({
+                "name": name,
+                "sha256": hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&bytes)),
+                "size": bytes.len(),
+                "data_b64": base64::Engine::encode(
+                    &base64::engine::general_purpose::STANDARD, &bytes),
+            }));
+        }
+        let bundle = serde_json::json!({
+            "version": 1,
+            "created_at": crate::authorization::now_unix(),
+            "artifacts": artifacts,
+        });
+        let plaintext = serde_json::to_vec(&bundle).map_err(err)?;
+        let mut nonce = [0u8; NONCE_LEN];
+        rand::rngs::OsRng.fill_bytes(&mut nonce);
+        let ct = cipher
+            .encrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: &plaintext,
+                    aad: b"custodium-signer-backup-v1",
+                },
+            )
+            .map_err(|_| "backup encryption failed")?;
+        let mut out = nonce.to_vec();
+        out.extend_from_slice(&ct);
+        Ok(out)
+    }
+
+    /// Restore a backup bundle into an EMPTY store, verifying
+    /// AEAD and every manifest hash before writing anything.
+    /// Refuses a non-empty store so recovery can never silently
+    /// overwrite live shares.
+    pub fn restore_backup(&self, bundle: &[u8], backup_key_file: &Path) -> SvcResult<usize> {
+        if !self.artifact_names()?.is_empty() {
+            return Err("restore target store is not empty".into());
+        }
+        let cipher = backup_cipher(backup_key_file)?;
+        if bundle.len() <= NONCE_LEN {
+            return Err("backup bundle is corrupt".into());
+        }
+        let (nonce, ct) = bundle.split_at(NONCE_LEN);
+        let plaintext = cipher
+            .decrypt(
+                XNonce::from_slice(nonce),
+                Payload {
+                    msg: ct,
+                    aad: b"custodium-signer-backup-v1",
+                },
+            )
+            .map_err(|_| "backup decryption failed (wrong backup key or tampered bundle)")?;
+        let bundle: serde_json::Value = serde_json::from_slice(&plaintext).map_err(err)?;
+        if bundle.get("version").and_then(|v| v.as_u64()) != Some(1) {
+            return Err("unsupported backup bundle version".into());
+        }
+        let artifacts = bundle
+            .get("artifacts")
+            .and_then(|v| v.as_array())
+            .ok_or("backup manifest missing artifacts")?;
+        // Verify everything before writing anything.
+        let mut verified: Vec<(String, Vec<u8>)> = Vec::new();
+        for artifact in artifacts {
+            let name = artifact
+                .get("name")
+                .and_then(|v| v.as_str())
+                .ok_or("backup artifact missing name")?;
+            if name.contains('/')
+                || name.contains("..")
+                || !(name.ends_with(".enc") || name.ends_with(".json"))
+            {
+                return Err(format!("backup artifact name {name} is not allowed"));
+            }
+            let data = base64::Engine::decode(
+                &base64::engine::general_purpose::STANDARD,
+                artifact
+                    .get("data_b64")
+                    .and_then(|v| v.as_str())
+                    .ok_or("backup artifact missing data")?,
+            )
+            .map_err(err)?;
+            let digest = hex::encode(<sha2::Sha256 as sha2::Digest>::digest(&data));
+            if artifact.get("sha256").and_then(|v| v.as_str()) != Some(digest.as_str())
+                || artifact.get("size").and_then(|v| v.as_u64()) != Some(data.len() as u64)
+            {
+                return Err(format!(
+                    "backup artifact {name} fails manifest verification"
+                ));
+            }
+            verified.push((name.to_string(), data));
+        }
+        let count = verified.len();
+        for (name, data) in verified {
+            write_atomic(&self.dir.join(name), &data)?;
+        }
+        Ok(count)
+    }
+}
+
+fn backup_cipher(key_file: &Path) -> SvcResult<XChaCha20Poly1305> {
+    let raw = fs::read(key_file)
+        .map_err(|e| format!("cannot read backup key file {}: {e}", key_file.display()))?;
+    let key_bytes: Vec<u8> = if raw.len() == 32 {
+        raw
+    } else {
+        let text = String::from_utf8_lossy(&raw);
+        let text = text.trim();
+        if text.len() == 64 {
+            hex::decode(text).map_err(|_| "backup key file is not valid hex")?
+        } else {
+            return Err("backup key file must contain 32 raw bytes or 64 hex chars".into());
+        }
+    };
+    Ok(XChaCha20Poly1305::new(key_bytes.as_slice().into()))
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> SvcResult<()> {
@@ -189,6 +354,41 @@ mod tests {
         blob[last] ^= 0x01;
         fs::write(&path, blob).expect("tamper");
         assert!(store.load_secret("ecdsa-wallet-1").is_err());
+    }
+
+    #[test]
+    fn backup_round_trip_tamper_and_nonempty_refusal() {
+        let dir = tempdir();
+        let store = store_in(&dir, &"11".repeat(32));
+        store
+            .save_secret("ecdsa-wallet-1", b"share-bytes")
+            .expect("save");
+        store
+            .save_public("meta-wallet-1", "{\"state\":\"active\"}")
+            .expect("meta");
+        let backup_key = dir.join("backup.key");
+        fs::write(&backup_key, "33".repeat(32)).expect("backup key");
+        let bundle = store.export_backup(&backup_key).expect("export");
+
+        let restore_dir = tempdir();
+        let restored = store_in(&restore_dir, &"11".repeat(32));
+        let count = restored
+            .restore_backup(&bundle, &backup_key)
+            .expect("restore");
+        assert_eq!(count, 2);
+        assert_eq!(
+            restored.load_secret("ecdsa-wallet-1").expect("load"),
+            Some(b"share-bytes".to_vec())
+        );
+        // Non-empty target refuses; tampered bundle fails AEAD.
+        assert!(restored.restore_backup(&bundle, &backup_key).is_err());
+        let empty_dir = tempdir();
+        let empty = store_in(&empty_dir, &"11".repeat(32));
+        let mut tampered = bundle.clone();
+        let last = tampered.len() - 1;
+        tampered[last] ^= 0x01;
+        assert!(empty.restore_backup(&tampered, &backup_key).is_err());
+        assert!(empty.artifact_names().expect("names").is_empty());
     }
 
     #[test]

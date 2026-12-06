@@ -319,3 +319,16 @@ Out of scope (explicitly):
 - Independent security review, penetration testing, MPC protocol
   review, and operational exercises are still required before any
   real-funds use.
+
+## Phase 14 addendum (2026-12-06)
+
+Implemented mitigations now exist for the digest-oracle case
+(bound intent + independent approval quorum + consumed-intent
+registry), peer impersonation/replay (per-node identity
+signatures, bounded nonce cache), fixed-quorum liveness
+(health-aware selection) and session/inbox resource exhaustion
+(bounded queues/registries/deadlines). Remaining designed-only
+mitigations: signer-side chain payload reconstruction,
+signer-held policy/blacklist freshness, key refresh, multi-host
+TLS/mesh rehearsal, and independent review. Alpha-dependency
+supply-chain risk is recorded in ADR 0008.
