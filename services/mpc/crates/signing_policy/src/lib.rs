@@ -24,9 +24,10 @@ pub struct SigningPolicy {
 }
 
 fn parse_base_units(field: &str, value: &str) -> MpcResult<i128> {
-    value.trim().parse::<i128>().map_err(|_| {
-        MpcError::PolicyRejected(format!("{field} is not a valid integer: {value:?}"))
-    })
+    value
+        .trim()
+        .parse::<i128>()
+        .map_err(|_| MpcError::PolicyRejected(format!("{field} is not a valid integer: {value:?}")))
 }
 
 /// Evaluate `intent` against `policy` at time `now_unix` (seconds).

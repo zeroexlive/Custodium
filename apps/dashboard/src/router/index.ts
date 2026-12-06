@@ -7,6 +7,8 @@ const routes: RouteRecordRaw[] = [
   // stays as a public signpost so old links explain that instead
   // of silently landing on the dashboard.
   { path: '/register', name: 'register', component: () => import('@/features/authentication/RegisterView.vue'), meta: { public: true } },
+  { path: '/reset-password', name: 'reset-password', component: () => import('@/features/authentication/ResetPasswordView.vue'), meta: { public: true } },
+  { path: '/activate', name: 'activate', component: () => import('@/features/authentication/ActivateView.vue'), meta: { public: true } },
   {
     path: '/', component: () => import('@/layouts/DashboardLayout.vue'),
     children: [

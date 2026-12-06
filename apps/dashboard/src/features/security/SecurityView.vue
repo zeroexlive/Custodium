@@ -34,6 +34,37 @@ const enable = useMutation({
   },
   onError: (e) => { error.value = e instanceof Error ? e.message : 'Enable failed' },
 })
+const currentPassword = ref('')
+const newPassword = ref('')
+const changePassword = useMutation({
+  mutationFn: () => api.changePassword(currentPassword.value, newPassword.value),
+  onSuccess: () => {
+    currentPassword.value = ''; newPassword.value = ''
+    notice.value = 'Password updated. Other sessions were signed out.'
+    error.value = ''
+  },
+  onError: (e) => { error.value = e instanceof Error ? e.message : 'Password change failed' },
+})
+
+const stepUpPassword = ref('')
+const stepUpCode = ref('')
+const stepUp = useMutation({
+  mutationFn: () => api.stepUp(stepUpPassword.value, stepUpCode.value.trim() || undefined),
+  onSuccess: () => {
+    stepUpPassword.value = ''; stepUpCode.value = ''
+    notice.value = 'Step-up authentication complete for the next 10 minutes.'
+    error.value = ''
+  },
+  onError: (e) => { error.value = e instanceof Error ? e.message : 'Step-up failed' },
+})
+
+const sessions = useQuery({ queryKey: ['sessions'], queryFn: api.listSessions })
+const revokeSession = useMutation({
+  mutationFn: (id: string) => api.revokeSession(id),
+  onSuccess: () => { void client.invalidateQueries({ queryKey: ['sessions'] }) },
+  onError: (e) => { error.value = e instanceof Error ? e.message : 'Revoke failed' },
+})
+
 const disable = useMutation({
   mutationFn: () => api.totpDisable(disableCode.value.trim()),
   onSuccess: () => {
@@ -50,13 +81,69 @@ const disable = useMutation({
     <div>
       <h1 class="text-2xl font-semibold">Security</h1>
       <p class="text-sm text-ink-muted">
-        Two-factor authentication (TOTP) for your dashboard account. When it is on,
-        signing in asks for a 6-digit authenticator code after your password.
+        Password, two-factor authentication (TOTP), step-up authentication,
+        and active sessions for your dashboard account.
       </p>
     </div>
 
     <p v-if="error" role="alert" class="text-sm text-danger">{{ error }}</p>
     <p v-if="notice" class="text-sm text-success">{{ notice }}</p>
+
+    <Card v-if="me.data.value?.mfa_enrollment_required" title="Two-factor authentication required">
+      <p class="text-sm text-danger">
+        Administrator accounts must enable two-factor authentication before
+        using the rest of the dashboard. Set it up below.
+      </p>
+    </Card>
+
+    <Card title="Change password">
+      <form class="grid gap-4 md:grid-cols-3" @submit.prevent="changePassword.mutate()">
+        <Input id="current-password" v-model="currentPassword" label="Current password" type="password" required autocomplete="current-password" />
+        <Input id="new-password" v-model="newPassword" label="New password" type="password" required autocomplete="new-password" />
+        <div class="flex items-end">
+          <Button type="submit" :disabled="changePassword.isPending.value">Change password</Button>
+        </div>
+      </form>
+    </Card>
+
+    <Card title="Step-up authentication">
+      <p class="text-sm text-ink-muted">
+        Sensitive administrator actions (disabling or enabling accounts)
+        require a recent step-up: your password, plus a two-factor code
+        when enabled.
+      </p>
+      <form class="mt-4 grid gap-4 md:grid-cols-3" @submit.prevent="stepUp.mutate()">
+        <Input id="stepup-password" v-model="stepUpPassword" label="Password" type="password" required autocomplete="current-password" />
+        <Input id="stepup-code" v-model="stepUpCode" label="Two-factor code (if enabled)" autocomplete="one-time-code" />
+        <div class="flex items-end">
+          <Button type="submit" :disabled="stepUp.isPending.value">Confirm step-up</Button>
+        </div>
+      </form>
+    </Card>
+
+    <Card title="Active sessions">
+      <p v-if="sessions.isPending.value">Loading…</p>
+      <p v-else-if="sessions.isError.value" role="alert" class="text-danger">Could not load sessions.</p>
+      <div v-else class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead><tr class="text-left border-b">
+            <th scope="col" class="py-2 pr-3">Created</th><th scope="col" class="py-2 pr-3">Last used</th>
+            <th scope="col" class="py-2 pr-3">Expires</th><th scope="col" class="py-2">Action</th>
+          </tr></thead>
+          <tbody>
+            <tr v-for="session in sessions.data.value" :key="session.id" class="border-b align-top">
+              <td class="py-2 pr-3 font-mono text-xs">{{ session.created_at }}</td>
+              <td class="py-2 pr-3 font-mono text-xs">{{ session.last_used_at ?? '—' }}</td>
+              <td class="py-2 pr-3 font-mono text-xs">{{ session.expires_at }}</td>
+              <td class="py-2">
+                <Badge v-if="session.current" tone="success">This session</Badge>
+                <Button v-else variant="secondary" @click="revokeSession.mutate(session.id)">Revoke</Button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </Card>
 
     <Card title="Two-factor authentication">
       <div class="flex items-center gap-3">

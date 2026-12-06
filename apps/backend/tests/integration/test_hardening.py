@@ -133,8 +133,14 @@ def test_operator_halt_api_is_staff_only() -> None:
     assert denied.status_code == 403
     User = get_user_model()
     staff = User.objects.get(email="plain@example.com")
+    import pyotp as _pyotp
+
+    from waas.security.secret_management.crypto import encrypt_secret as _enc
+
     staff.is_staff = True
-    staff.save(update_fields=["is_staff"])
+    staff.totp_enabled = True
+    staff.totp_secret_ciphertext = _enc(_pyotp.random_base32())
+    staff.save(update_fields=["is_staff", "totp_enabled", "totp_secret_ciphertext"])
     no_reason = client.post(
         "/api/v1/operator/platform-halt",
         data='{"active": true, "reason": ""}',

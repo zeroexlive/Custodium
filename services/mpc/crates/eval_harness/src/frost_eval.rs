@@ -9,9 +9,9 @@
 
 use std::collections::BTreeMap;
 
-use frost_ed25519 as frost;
 use frost::keys::{KeyPackage, PublicKeyPackage};
 use frost::{Identifier, Signature, SigningPackage};
+use frost_ed25519 as frost;
 use rand::rngs::OsRng;
 
 /// Errors from the evaluation ceremonies (library errors, stringified
@@ -23,7 +23,9 @@ fn err<E: std::fmt::Debug>(e: E) -> String {
 }
 
 fn identifiers(n: u16) -> EvalResult<Vec<Identifier>> {
-    (1..=n).map(|i| Identifier::try_from(i).map_err(err)).collect()
+    (1..=n)
+        .map(|i| Identifier::try_from(i).map_err(err))
+        .collect()
 }
 
 /// Run a full FROST DKG for `min_signers`-of-`max_signers` and return
@@ -38,14 +40,14 @@ pub fn run_dkg(
     min_signers: u16,
 ) -> EvalResult<(BTreeMap<Identifier, KeyPackage>, PublicKeyPackage)> {
     let ids = identifiers(max_signers)?;
-    let mut rng = OsRng;
+    let rng = OsRng;
 
     // Round 1: each participant generates a secret package + broadcast package.
     let mut round1_secrets = BTreeMap::new();
     let mut round1_packages = BTreeMap::new();
     for id in &ids {
-        let (secret, package) = frost::keys::dkg::part1(*id, max_signers, min_signers, &mut rng)
-            .map_err(err)?;
+        let (secret, package) =
+            frost::keys::dkg::part1(*id, max_signers, min_signers, rng).map_err(err)?;
         round1_secrets.insert(*id, secret);
         round1_packages.insert(*id, package);
     }
@@ -53,8 +55,10 @@ pub fn run_dkg(
     // Round 2: each participant consumes everyone else's round 1 package
     // and produces one round 2 package per other participant.
     let mut round2_secrets = BTreeMap::new();
-    let mut round2_inbox: BTreeMap<Identifier, BTreeMap<Identifier, frost::keys::dkg::round2::Package>> =
-        BTreeMap::new();
+    let mut round2_inbox: BTreeMap<
+        Identifier,
+        BTreeMap<Identifier, frost::keys::dkg::round2::Package>,
+    > = BTreeMap::new();
     for id in &ids {
         let others: BTreeMap<_, _> = round1_packages
             .iter()
@@ -68,7 +72,10 @@ pub fn run_dkg(
         .map_err(err)?;
         round2_secrets.insert(*id, secret);
         for (recipient, package) in packages {
-            round2_inbox.entry(recipient).or_default().insert(*id, package);
+            round2_inbox
+                .entry(recipient)
+                .or_default()
+                .insert(*id, package);
         }
     }
 
@@ -128,8 +135,8 @@ pub fn threshold_sign_with_package(
         let share = frost::round2::sign(&signing_package, nonce, key_package).map_err(err)?;
         signature_shares.insert(*id, share);
     }
-    let signature = frost::aggregate(&signing_package, &signature_shares, pubkey_package)
-        .map_err(err)?;
+    let signature =
+        frost::aggregate(&signing_package, &signature_shares, pubkey_package).map_err(err)?;
     pubkey_package
         .verifying_key()
         .verify(message, &signature)
@@ -142,7 +149,9 @@ mod tests {
     use super::*;
 
     fn ids(list: &[u16]) -> Vec<Identifier> {
-        list.iter().map(|i| Identifier::try_from(*i).unwrap()).collect()
+        list.iter()
+            .map(|i| Identifier::try_from(*i).unwrap())
+            .collect()
     }
 
     #[test]
@@ -173,7 +182,10 @@ mod tests {
             &ids(&[1]),
             b"one signer is not a quorum",
         );
-        assert!(result.is_err(), "a single signer must not produce a group signature");
+        assert!(
+            result.is_err(),
+            "a single signer must not produce a group signature"
+        );
     }
 
     #[test]
@@ -202,13 +214,9 @@ mod tests {
         // (ed25519-zebra), as Solana/TON verifiers would.
         let (key_packages, pubkey_package) = run_dkg(3, 2).expect("DKG must succeed");
         let message = b"cross-implementation verification";
-        let signature = threshold_sign_with_package(
-            &key_packages,
-            &pubkey_package,
-            &ids(&[1, 3]),
-            message,
-        )
-        .expect("signing must succeed");
+        let signature =
+            threshold_sign_with_package(&key_packages, &pubkey_package, &ids(&[1, 3]), message)
+                .expect("signing must succeed");
         let vk_bytes = pubkey_package
             .verifying_key()
             .serialize()
@@ -218,10 +226,9 @@ mod tests {
             <[u8; 32]>::try_from(vk_bytes.as_slice()).expect("32-byte key"),
         )
         .expect("valid ed25519 key");
-        let zebra_sig = ed25519_zebra::Signature::try_from(
+        let zebra_sig = ed25519_zebra::Signature::from(
             <[u8; 64]>::try_from(sig_bytes.as_slice()).expect("64-byte signature"),
-        )
-        .expect("valid ed25519 signature");
+        );
         assert!(zebra_vk.verify(&zebra_sig, message).is_ok());
     }
 }

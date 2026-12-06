@@ -46,9 +46,8 @@ impl ShareStore {
     /// encryption key from `key_file` (64 hex chars or 32 raw bytes).
     pub fn open(dir: &Path, key_file: &Path) -> SvcResult<Self> {
         fs::create_dir_all(dir).map_err(err)?;
-        let raw = fs::read(key_file).map_err(|e| {
-            format!("cannot read store key file {}: {e}", key_file.display())
-        })?;
+        let raw = fs::read(key_file)
+            .map_err(|e| format!("cannot read store key file {}: {e}", key_file.display()))?;
         let key_bytes: Vec<u8> = if raw.len() == 32 {
             raw.clone()
         } else {
@@ -57,9 +56,7 @@ impl ShareStore {
             if text.len() == 64 {
                 hex::decode(text).map_err(|_| "store key file is not valid hex")?
             } else {
-                return Err(
-                    "store key file must contain 32 raw bytes or 64 hex chars".into(),
-                );
+                return Err("store key file must contain 32 raw bytes or 64 hex chars".into());
             }
         };
         let cipher = XChaCha20Poly1305::new(key_bytes.as_slice().into());
@@ -171,7 +168,9 @@ mod tests {
         let dir = tempdir();
         let key_a = "11".repeat(32);
         let store = store_in(&dir, &key_a);
-        store.save_secret("ecdsa-wallet-1", b"share-bytes").expect("save");
+        store
+            .save_secret("ecdsa-wallet-1", b"share-bytes")
+            .expect("save");
         assert_eq!(
             store.load_secret("ecdsa-wallet-1").expect("load"),
             Some(b"share-bytes".to_vec())
@@ -180,8 +179,7 @@ mod tests {
         let other = store_in(&dir, &"22".repeat(32));
         // (different store dir) — reopen the SAME dir with key B:
         let key_file_b = dir.join("store.key");
-        let same_dir_wrong_key =
-            ShareStore::open(&dir.join("store"), &key_file_b).expect("open");
+        let same_dir_wrong_key = ShareStore::open(&dir.join("store"), &key_file_b).expect("open");
         drop(other);
         assert!(same_dir_wrong_key.load_secret("ecdsa-wallet-1").is_err());
         // Tampering with the ciphertext must fail AEAD verification.

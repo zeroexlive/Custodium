@@ -192,8 +192,19 @@ class TestApiKeyHardeningOptions:
         assert self._whoami(client, allowed) == 200
 
     def test_expiry_enforced(self, client: Client, flow):
+        # Phase 13: creating an already-expired key is rejected;
+        # expiry enforcement is exercised by backdating in the DB.
         past = (timezone.now() - timedelta(minutes=5)).isoformat()
-        expired = self._create_key(client, flow, expires_at=past)
+        rejected = post(client, "/api/v1/api-keys", flow["token"], {
+            "project_id": flow["project_id"], "name": "ci",
+            "scopes": ["read"], "expires_at": past,
+        })
+        assert rejected.status_code == 422
+        expired = self._create_key(client, flow)
+        from waas.modules.api_credentials.models import ApiKey
+
+        ApiKey.objects.filter(id=expired["id"]).update(
+            expires_at=timezone.now() - timedelta(minutes=5))
         assert self._whoami(client, expired) in (401, 403)
         future = (timezone.now() + timedelta(days=30)).isoformat()
         valid = self._create_key(client, flow, expires_at=future)

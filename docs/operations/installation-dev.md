@@ -165,9 +165,11 @@ Details and the recorded run:
 1. There is **no public registration**. Create the platform owner
    once with `manage.py createsuperuser`, sign in, and create
    customer accounts from the dashboard **Customers** page (or
-   `POST /api/v1/admin/customers`): each customer receives a
-   generated temporary password by email (and shown to the admin
-   once). Customers only ever sign in.
+   `POST /api/v1/admin/customers`): each customer receives an
+   invitation link by email and sets their own password to
+   activate the account (Phase 13; no temporary passwords).
+   Staff accounts must enable two-factor authentication before
+   using the rest of the dashboard.
 2. Create an **organization**, then a **project** (environment
    `sandbox` for testnets).
 3. *(Recommended)* enable **two-factor authentication** for your

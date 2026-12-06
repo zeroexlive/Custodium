@@ -157,7 +157,8 @@ npm run dev                                     # http://localhost:5173
 
 There is no public registration: sign in as the superuser (the platform
 owner) and create customer accounts from the dashboard **Customers**
-page — each customer receives generated credentials to sign in with.
+page — each customer receives an invitation link by email and
+sets their own password to activate the account.
 Then create an organization and project, and issue an API key (the
 secret is shown exactly once) to call the API — see *Authentication*
 below.
@@ -234,11 +235,11 @@ with Swagger UI at `/api/v1/docs` in development.
 ## Testing
 
 ```bash
-# Backend — 167 passed, 1 skipped (PostgreSQL-only wei-scale case)
-cd apps/backend && uv run pytest && uv run ruff check .
+# Backend — 263 passed, 1 skipped on SQLite; 264 passed on PostgreSQL (Phase 13)
+cd apps/backend && uv run --locked pytest && uv run --locked ruff check .
 
-# MPC evaluation harness — 16 passed
-cd services/mpc && cargo test --workspace
+# Rust MPC workspace — fmt/clippy/test, locked, pinned toolchain
+cd services/mpc && cargo fmt --all -- --check && cargo test --workspace --locked
 
 # Dashboard — typecheck + unit tests + production build
 cd apps/dashboard && npx vue-tsc --noEmit && npx vitest run && npm run build

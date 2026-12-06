@@ -86,7 +86,9 @@ class Address(models.Model):
     )
     address = models.CharField(max_length=128)
     normalized_address = models.CharField(max_length=128)
-    derivation_path = models.CharField(max_length=64, blank=True, default="")
+    # 255: signer-service key refs exceed 64 chars; SQLite hid
+    # this, PostgreSQL rejected provisioning (Phase 13).
+    derivation_path = models.CharField(max_length=255, blank=True, default="")
     derivation_index = models.BigIntegerField(null=True, blank=True)
     memo = models.CharField(max_length=128, blank=True, default="")
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)

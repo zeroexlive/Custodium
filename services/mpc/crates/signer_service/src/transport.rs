@@ -88,7 +88,10 @@ impl InboxRegistry {
 
     /// Close a session: drop its channels, reject late messages.
     pub fn close(&self, session: &str) {
-        self.closed.lock().expect("lock").insert(session.to_string());
+        self.closed
+            .lock()
+            .expect("lock")
+            .insert(session.to_string());
         self.senders.lock().expect("lock").remove(session);
         self.receivers.lock().expect("lock").remove(session);
     }
@@ -243,10 +246,7 @@ where
                                 msg,
                             })
                             .map_err(|e| {
-                                std::io::Error::new(
-                                    std::io::ErrorKind::InvalidData,
-                                    e.to_string(),
-                                )
+                                std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string())
                             }),
                         None => Err(std::io::Error::new(
                             std::io::ErrorKind::InvalidData,
@@ -287,7 +287,7 @@ where
                 };
                 net.post_inbox(to, &env)
                     .await
-                    .map_err(|e| std::io::Error::other(e))?;
+                    .map_err(std::io::Error::other)?;
             }
             Ok::<PeerNet, std::io::Error>(net)
         }
@@ -334,12 +334,7 @@ impl FrostBus {
     }
 
     /// Send a payload of the given kind to one party.
-    pub async fn send_to(
-        &self,
-        to: u16,
-        kind: &str,
-        payload: serde_json::Value,
-    ) -> SvcResult<()> {
+    pub async fn send_to(&self, to: u16, kind: &str, payload: serde_json::Value) -> SvcResult<()> {
         self.net
             .post_inbox(
                 to,
@@ -366,7 +361,11 @@ impl FrostBus {
             .and_then(|k| k.as_str())
             .ok_or("envelope missing kind")?
             .to_string();
-        let payload = raw.msg.get("payload").cloned().unwrap_or(serde_json::Value::Null);
+        let payload = raw
+            .msg
+            .get("payload")
+            .cloned()
+            .unwrap_or(serde_json::Value::Null);
         Ok((raw.from, kind, payload))
     }
 }

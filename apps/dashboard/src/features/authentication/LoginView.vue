@@ -42,7 +42,11 @@ async function submitCode(): Promise<void> {
         <p class="text-sm text-ink-muted">
           Accounts are created by the Custodium platform team — there is no
           public sign-up. If you need an account, ask your platform
-          administrator to create one and send you your credentials.
+          administrator to create one; you will receive an invitation
+          link to set your own password.
+        </p>
+        <p class="text-sm">
+          <RouterLink class="underline" :to="{ name: 'reset-password' }">Forgot your password?</RouterLink>
         </p>
       </form>
       <form v-else class="space-y-4" @submit.prevent="submitCode">

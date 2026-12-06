@@ -58,7 +58,7 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
    `apps/dashboard/DESIGN.md` (inspired by a reference William supplied —
    inspiration only, our own labels/content).
 
-## Phase status — 13 phases (Phase 0 to Phase 12)
+## Phase status — Phases 0–12, then Master Prompt v2.0 Phases 13–20
 
 | Phase | Name | Status |
 |---|---|---|
@@ -75,6 +75,8 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
 | 10 | Sweeping & Treasury | Implemented — merged to `main` 2026-11-12 (PR #11, merge `0a7b7fb`); live tenant-endpoint interop NOT verified (egress; see history) |
 | 11 | SaaS Product Completion | Implemented — merged to `main` 2026-11-12 (PR #12, merge `824ddd7`); live webhook delivery NOT verified (egress; see history) |
 | 12 | Hardening & Production Preparation | Preparation scope implemented — merged to `main` 2026-11-12 (PR #13, merge `878fa4f`). **Custodium is NOT Production Approved** (independent review/pentest/legal/soaks open; see history) |
+| 13 | Reproducible Verification & Baseline Security (v2.0) | Implemented + Tested locally 2026-12-06 on branch `phase-13-baseline-security` (A04/A05/A10 fixed, A12 partial; see history + evidence matrix). CI run on GitHub pending push; not Security Reviewed / Production Approved |
+| 14–20 | MPC authorization → release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
 
 ## Environment notes (this dev VM, 2026-11-12)
 
@@ -1561,3 +1563,69 @@ a separate written approval decision; neither exists.
   console backends only — production mail transport is deployment
   configuration, and failure is reported, never hidden). Status
   unchanged: NOT Production Approved.
+
+### 2026-12-06 — Phase 13: reproducible verification + baseline security (Master Prompt v2.0)
+
+- Owner supplied Master Engineering Prompt v2.0 (phases 13–20;
+  Fireblocks/BitGo custodial-capability parity, not a clone) and
+  approved local run/test/edit. Baseline `main` `12a5a87`; draft
+  PR #29 (docs-only) reconciled, not overwritten. Evidence matrix:
+  `docs/security/phase-13-evidence-matrix.md`; access matrix:
+  `docs/security/access-matrix.md`. Production signing stays OFF;
+  no mainnet/real funds/credentials; manual-blacklist only;
+  Bitcoin (19) and AML/KYT (20) not implemented.
+- Baseline measured before edits: backend SQLite 231 passed /
+  1 skipped; backend PostgreSQL 16.2 **227 passed / 5 failed**
+  (provisioning `derivation_path` varchar(64) overflow — SQLite
+  hid it); dashboard typecheck/test (28)/build green, `npm audit`
+  blocked by local registry policy; Rust fmt dirty, clippy
+  pedantic 107 findings. README test counts were stale (167).
+- A04 fixed: password-reset email actually delivered (was issued
+  and dropped), atomic one-time token consume (conditional
+  UPDATE), weak password no longer burns token, generic response
+  under throttling, sessions revoked on reset. Invitation/
+  activation replaces emailed temporary passwords (unusable
+  password until activation, resend endpoint, dashboard
+  `/activate` + `/reset-password`). Added password change,
+  session inventory/revocation, admin disable/enable with
+  step-up, staff MFA enforcement (enrolment-only until TOTP),
+  login/reset/TOTP/step-up throttling, atomic recovery-code
+  consumption. Dashboard Security/Customers views wired.
+- A05/A12: testing settings honour `DATABASE_URL`; CI rewritten
+  (locked uv/npm/cargo, SQLite+PostgreSQL matrix, clean migrate,
+  production deploy-check job, pip-audit, npm audit, gitleaks,
+  CycloneDX SBOM artifact, `permissions: contents: read`).
+  pip-audit added as dev dependency; local audit clean. Rust
+  toolchain pinned (`rust-toolchain.toml` 1.100.1), fmt applied,
+  clippy gate denies all except pedantic/expect/unwrap debt
+  (recorded, Phase 14). Committed SBOM snapshots remain stale.
+- A10: production settings fail closed (SQLite, wildcard/empty
+  hosts, weak/placeholder secret, invalid Fernet key, console
+  email, non-HTTPS dashboard/signer URL, missing Redis, invalid
+  trusted-proxy CIDRs). No dev secret fallback outside
+  development/testing. API: correlation IDs + consistent errors,
+  1 MiB body cap, per-IP rate limit, proxy-aware CIDR IP
+  allowlists, rotation preserves allowlist/expiry, invalid
+  key options rejected, log redaction filter, nonce prune
+  command + index.
+- Migrations: identity 0003 (step_up_at, activation purpose),
+  wallets 0003 (derivation_path 255), api_credentials 0003
+  (used-nonce index). Clean + upgrade migrations verified on
+  PostgreSQL.
+- Verified locally (exact): backend ruff clean; SQLite
+  **263 passed / 1 skipped**; PostgreSQL 16.2 **264 passed /
+  0 skipped**; production `check --deploy` no issues (synthetic
+  env); dashboard typecheck + **29 tests** + build green;
+  pip-audit no known vulnerabilities; secret-pattern grep clean.
+  Rust: fmt clean, clippy gate clean (pedantic/expect/unwrap
+  allowed, debt recorded), `cargo test --workspace --locked`
+  **20 passed** (eval harness 978s + signer service 405s in
+  debug under CPU contention).
+- NOT verified: GitHub CI run for this phase (workflow push may
+  need owner handling — workflow-file permission); npm audit
+  locally (registry policy; wired in CI); cargo audit; live SMTP;
+  browser-driven dashboard run; true multi-connection
+  concurrency (Phase 15, A03). A01/A02/A06/A07 → Phase 14;
+  A03/A08 → Phase 15; A11 → Phase 16; A13 → Phases 16–18.
+  Status unchanged: NOT Security Reviewed, NOT Production
+  Approved, signing disabled.

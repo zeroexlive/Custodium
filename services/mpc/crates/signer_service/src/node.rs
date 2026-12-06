@@ -161,8 +161,7 @@ impl Node {
                 let digest: [u8; 32] = digest
                     .try_into()
                     .map_err(|_| "digest must be 32 bytes".to_string())?;
-                crate::ecdsa::run_ecdsa_sign(self, &req.group, &req.key_id, &signers, &digest)
-                    .await
+                crate::ecdsa::run_ecdsa_sign(self, &req.group, &req.key_id, &signers, &digest).await
             }
             "frost-keygen" => {
                 let _guard = self.keygen_lock.lock().await;

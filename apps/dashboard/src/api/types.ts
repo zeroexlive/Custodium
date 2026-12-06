@@ -1,11 +1,10 @@
 /** Shared API types — mirror the Phase 1 Django Ninja contracts in docs/api. */
-export interface User { id: string; email: string; display_name?: string; is_email_verified?: boolean; totp_enabled?: boolean; is_staff?: boolean; is_superuser?: boolean }
+export interface User { id: string; email: string; display_name?: string; is_email_verified?: boolean; totp_enabled?: boolean; is_staff?: boolean; is_superuser?: boolean; mfa_enrollment_required?: boolean }
 /** A platform customer account, as listed for platform administrators. */
 export interface CustomerAccount extends User { is_active?: boolean; date_joined?: string | null }
-/** Returned once when an administrator creates a customer: the
- *  temporary password is shown to the admin a single time so it can
- *  be delivered to the customer. It is never stored client-side. */
-export interface CustomerCreated extends CustomerAccount { temporary_password: string; credentials_email_sent: boolean }
+/** Returned when an administrator creates a customer: an invitation
+ *  email with an activation link is sent; no password is generated. */
+export interface CustomerCreated extends CustomerAccount { invitation_email_sent: boolean }
 /** A deposit address bound to a customer end-user UID, with its
  *  wallet status and observed-deposit summary for troubleshooting. */
 export interface DepositAddressRecord extends WalletAddress {
@@ -33,7 +32,7 @@ export interface Asset {
 export interface AuthResponse {
   access_token?: string | null; token?: string | null; user?: User;
   /** True when the login paused at the TOTP challenge (no token yet). */
-  requires_totp?: boolean; mfa_token?: string | null;
+  requires_totp?: boolean; mfa_token?: string | null; mfa_enrollment_required?: boolean;
 }
 export interface TotpSetup { secret: string; provisioning_uri: string }
 export interface TotpEnabled { detail: string; recovery_codes: string[] }
@@ -204,4 +203,10 @@ export interface AuditLogEntry {
   id: string; event_type: string;
   organization_id: string | null; project_id: string | null;
   metadata: Record<string, unknown>; created_at: string;
+}
+
+/** One dashboard session (Phase 13 session inventory). */
+export interface SessionInfo {
+  id: string; created_at: string; expires_at: string;
+  last_used_at: string | null; current: boolean;
 }

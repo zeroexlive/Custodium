@@ -17,7 +17,7 @@ WaaS products are compared on). Status meanings:
 
 | Feature | Status | Where |
 |---|---|---|
-| Customer accounts: **admin-created only** (no public registration — removed 2026-11-14); platform owner / global admins create customers and deliver generated credentials (emailed + shown once) | **Changed 2026-11-14** | `POST/GET /admin/customers` (staff/superuser only); login, password reset, email verification under `/auth/*`; dashboard requires a server-confirmed session on every route |
+| Customer accounts: **admin-created only** (no public registration — removed 2026-11-14); platform owner / global admins create customers; invitation/activation link emailed, customer sets own password (no temporary password) | **Changed 2026-12-06 (Phase 13)** | `POST/GET /admin/customers` (staff/superuser only); login, password reset, email verification under `/auth/*`; dashboard requires a server-confirmed session on every route |
 | Deposit addresses by customer UID (manual dashboard entry or API: UID + chain → address), address↔UID search with status + deposit summary | **Added 2026-11-14** | `POST/GET /deposit-addresses`; wallets (`external_customer_id` = the customer's UID) |
 | Organizations, projects (sandbox/production), team roles (owner/administrator/developer/finance_operator/withdrawal_approver/viewer) | Available | organizations, projects |
 | **Two-factor auth (TOTP) with recovery codes** | **Added 2026-11-13** | `/auth/2fa/setup|enable|disable|verify`; secret Fernet-encrypted, recovery codes stored as digests, login pauses at a signed 5-minute challenge |
@@ -25,6 +25,8 @@ WaaS products are compared on). Status meanings:
 | **API-key IP allowlist + expiry, settable at creation** | **Added 2026-11-13** | enforcement already existed in machine auth; `ApiKeyIn` now accepts `ip_allowlist` / `expires_at` |
 | HMAC-SHA256 machine auth, nonce replay protection | Available | `waas/api/authentication.py`, `docs/api/hmac-test-vectors.md` |
 | Audit log + CSV export, staff support lookup | Available | audit |
+| Password reset by email, password change, session inventory/revocation, account disable/enable (step-up), staff MFA enforcement, login/reset/TOTP throttling | **Added 2026-12-06 (Phase 13)** | identity; dashboard Security/Customers views, /reset-password, /activate |
+| Reproducible CI: locked installs, SQLite+PostgreSQL matrix, production deploy checks, dependency/secret scans, SBOM generation | **Added 2026-12-06 (Phase 13)** | `.github/workflows/ci.yml`; evidence in `docs/security/phase-13-evidence-matrix.md` |
 
 ## Wallets & addresses
 

@@ -48,8 +48,7 @@ pub struct CeremonyOutput {
 
 /// Run aux-info generation for `n` parties (simulated network).
 async fn run_aux(n: u16, eid: &[u8]) -> EvalResult<Vec<cggmp24::key_share::AuxInfo>> {
-    type Msg =
-        cggmp24::key_refresh::msg::Msg<Sha256, cggmp24::security_level::SecurityLevel128>;
+    type Msg = cggmp24::key_refresh::msg::Msg<Sha256, cggmp24::security_level::SecurityLevel128>;
     let eid = ExecutionId::new(eid);
     let results = round_based::sim::async_env::run::<Msg, _>(n, |i, party| async move {
         // Safe-prime generation is intentionally expensive.
@@ -106,8 +105,7 @@ pub async fn run_ceremony(
 
     let mut key_shares: Vec<KeyShare<Secp256k1>> = Vec::new();
     for (share, aux_info) in incomplete.into_iter().zip(aux) {
-        key_shares
-            .push(KeyShare::from_parts((share, aux_info)).map_err(err)?);
+        key_shares.push(KeyShare::from_parts((share, aux_info)).map_err(err)?);
     }
     let public_key_point = key_shares[0].shared_public_key();
     for share in &key_shares {
@@ -120,32 +118,31 @@ pub async fn run_ceremony(
     // keygen indices, run with signing indices 0..t.
     type SigningMsg = cggmp24::signing::msg::Msg<Secp256k1, Sha256>;
     let data_to_sign = cggmp24::DataToSign::digest::<Sha256>(message);
-    let signing_shares: Vec<KeyShare<Secp256k1>> =
-        signers.iter().map(|&i| key_shares[i as usize].clone()).collect();
+    let signing_shares: Vec<KeyShare<Secp256k1>> = signers
+        .iter()
+        .map(|&i| key_shares[i as usize].clone())
+        .collect();
     let signers_owned: Vec<u16> = signers.to_vec();
-    let results = round_based::sim::async_env::run_with_setup::<
-        KeyShare<Secp256k1>,
-        SigningMsg,
-        _,
-    >(
-        signing_shares,
-        |j, party, key_share| {
-            let signers_at_keygen = signers_owned.clone();
-            async move {
-                cggmp24::signing(
-                    ExecutionId::new(b"custodium-eval-signing-v1"),
-                    j,
-                    &signers_at_keygen,
-                    &key_share,
-                )
-                .sign(&mut OsRng, party, &data_to_sign)
-                .await
-                .map_err(err)
-            }
-        },
-    )
-    .await
-    .into_vec();
+    let results =
+        round_based::sim::async_env::run_with_setup::<KeyShare<Secp256k1>, SigningMsg, _>(
+            signing_shares,
+            |j, party, key_share| {
+                let signers_at_keygen = signers_owned.clone();
+                async move {
+                    cggmp24::signing(
+                        ExecutionId::new(b"custodium-eval-signing-v1"),
+                        j,
+                        &signers_at_keygen,
+                        &key_share,
+                    )
+                    .sign(&mut OsRng, party, &data_to_sign)
+                    .await
+                    .map_err(err)
+                }
+            },
+        )
+        .await
+        .into_vec();
     let signatures: Vec<cggmp24::Signature<Secp256k1>> =
         results.into_iter().collect::<EvalResult<Vec<_>>>()?;
     let signature = signatures[0];
@@ -203,32 +200,31 @@ pub async fn run_ceremony_for_digests(
         let prehashed = cggmp24::PrehashedDataToSign::from_scalar(
             generic_ec::Scalar::from_be_bytes_mod_order(digest),
         );
-        let signing_shares: Vec<KeyShare<Secp256k1>> =
-            signers.iter().map(|&i| key_shares[i as usize].clone()).collect();
+        let signing_shares: Vec<KeyShare<Secp256k1>> = signers
+            .iter()
+            .map(|&i| key_shares[i as usize].clone())
+            .collect();
         let signers_owned: Vec<u16> = signers.to_vec();
         let eid = format!("custodium-eval-signing-digest-{index}");
         let results = round_based::sim::async_env::run_with_setup::<
             KeyShare<Secp256k1>,
             SigningMsg,
             _,
-        >(
-            signing_shares,
-            |j, party, key_share| {
-                let signers_at_keygen = signers_owned.clone();
-                let eid = eid.clone();
-                async move {
-                    cggmp24::signing(
-                        ExecutionId::new(eid.as_bytes()),
-                        j,
-                        &signers_at_keygen,
-                        &key_share,
-                    )
-                    .sign(&mut OsRng, party, &prehashed)
-                    .await
-                    .map_err(err)
-                }
-            },
-        )
+        >(signing_shares, |j, party, key_share| {
+            let signers_at_keygen = signers_owned.clone();
+            let eid = eid.clone();
+            async move {
+                cggmp24::signing(
+                    ExecutionId::new(eid.as_bytes()),
+                    j,
+                    &signers_at_keygen,
+                    &key_share,
+                )
+                .sign(&mut OsRng, party, &prehashed)
+                .await
+                .map_err(err)
+            }
+        })
         .await
         .into_vec();
         let signatures: Vec<cggmp24::Signature<Secp256k1>> =
@@ -237,7 +233,9 @@ pub async fn run_ceremony_for_digests(
         if signatures.iter().any(|s| s != &signature) {
             return Err("signing parties produced different signatures".into());
         }
-        signature.verify(&public_key_point, &prehashed).map_err(err)?;
+        signature
+            .verify(&public_key_point, &prehashed)
+            .map_err(err)?;
         out.push((
             signature.r.to_be_bytes().to_vec(),
             signature.s.to_be_bytes().to_vec(),
@@ -248,9 +246,7 @@ pub async fn run_ceremony_for_digests(
 
 /// SEC 1 uncompressed encoding of a secp256k1 point from its affine
 /// coordinates.
-fn sec1_uncompressed(
-    point: &generic_ec::NonZero<generic_ec::Point<Secp256k1>>,
-) -> Vec<u8> {
+fn sec1_uncompressed(point: &generic_ec::NonZero<generic_ec::Point<Secp256k1>>) -> Vec<u8> {
     use generic_ec::coords::{HasAffineX, HasAffineY};
     let mut out = Vec::with_capacity(65);
     out.push(0x04);
@@ -288,9 +284,8 @@ mod tests {
 
         // Independent verification with k256, exactly as an EVM chain
         // would: ECDSA over secp256k1 with SHA-256 prehash.
-        let verifying_key =
-            k256::ecdsa::VerifyingKey::from_sec1_bytes(&output.public_key_sec1)
-                .expect("valid secp256k1 public key");
+        let verifying_key = k256::ecdsa::VerifyingKey::from_sec1_bytes(&output.public_key_sec1)
+            .expect("valid secp256k1 public key");
         let mut rs = Vec::with_capacity(64);
         rs.extend_from_slice(&output.signature_r);
         rs.extend_from_slice(&output.signature_s);
@@ -317,20 +312,19 @@ mod tests {
     async fn threshold_signatures_are_valid_evm_signatures() {
         use sha3::Digest as _;
         const NATIVE_SIGHASH: [u8; 32] = [
-            0xf5, 0x91, 0xbd, 0x8f, 0x35, 0xee, 0xac, 0xa1, 0x77, 0xbf, 0x38, 0x28,
-            0xc7, 0x27, 0x90, 0xab, 0x67, 0x0b, 0x38, 0x81, 0x38, 0x56, 0xfd, 0x20,
-            0xf4, 0xbc, 0x97, 0x62, 0x6f, 0x3b, 0x8f, 0x5d,
+            0xf5, 0x91, 0xbd, 0x8f, 0x35, 0xee, 0xac, 0xa1, 0x77, 0xbf, 0x38, 0x28, 0xc7, 0x27,
+            0x90, 0xab, 0x67, 0x0b, 0x38, 0x81, 0x38, 0x56, 0xfd, 0x20, 0xf4, 0xbc, 0x97, 0x62,
+            0x6f, 0x3b, 0x8f, 0x5d,
         ];
         const TOKEN_SIGHASH: [u8; 32] = [
-            0x4a, 0x00, 0x65, 0x60, 0xd9, 0x1b, 0x83, 0x51, 0xfc, 0x6b, 0x99, 0xd6,
-            0x43, 0x13, 0xb5, 0x1e, 0xe7, 0xfe, 0xf2, 0x8d, 0xf7, 0xfc, 0xb8, 0x61,
-            0x61, 0x71, 0x76, 0x58, 0xd3, 0x2e, 0xd8, 0x81,
+            0x4a, 0x00, 0x65, 0x60, 0xd9, 0x1b, 0x83, 0x51, 0xfc, 0x6b, 0x99, 0xd6, 0x43, 0x13,
+            0xb5, 0x1e, 0xe7, 0xfe, 0xf2, 0x8d, 0xf7, 0xfc, 0xb8, 0x61, 0x61, 0x71, 0x76, 0x58,
+            0xd3, 0x2e, 0xd8, 0x81,
         ];
         let digests = [NATIVE_SIGHASH, TOKEN_SIGHASH];
-        let (public_key_sec1, signatures) =
-            run_ceremony_for_digests(3, 2, &[0, 2], &digests)
-                .await
-                .expect("2-of-3 ceremony must sign both digests");
+        let (public_key_sec1, signatures) = run_ceremony_for_digests(3, 2, &[0, 2], &digests)
+            .await
+            .expect("2-of-3 ceremony must sign both digests");
         assert_eq!(signatures.len(), 2);
 
         // The wallet address an EVM chain would see for this group key.
@@ -352,9 +346,9 @@ mod tests {
             let mut recovered_address = None;
             for is_odd in [false, true] {
                 let recid = k256::ecdsa::RecoveryId::new(is_odd, false);
-                if let Ok(recovered) = k256::ecdsa::VerifyingKey::recover_from_prehash(
-                    digest, &signature, recid,
-                ) {
+                if let Ok(recovered) =
+                    k256::ecdsa::VerifyingKey::recover_from_prehash(digest, &signature, recid)
+                {
                     if recovered == group_key {
                         let point = recovered.to_encoded_point(false);
                         let rhash = sha3::Keccak256::digest(&point.as_bytes()[1..]);

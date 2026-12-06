@@ -5,14 +5,14 @@ approval decision. Statuses are updated only with evidence; the
 approval itself is a separate, named, dated, written decision by
 the owner (last row). Current verdict: **NOT Production Approved.**
 
-Updated: 2026-11-13 (production-readiness pass).
+Updated: 2026-12-06 (Phase 13 baseline security; see `docs/security/phase-13-evidence-matrix.md`).
 
 ## Engineering verification
 
 | Gate | Status | Evidence |
 |---|---|---|
-| Full backend suite on SQLite | ✅ Closed | 178 passed / 1 skipped (see AGENTS.md for the run of record) |
-| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-11-13 | Suite run against a real PostgreSQL (pgserver): **179 passed, 0 skipped**; trigger introspection test fixed to be vendor-aware after PG exposed its SQLite-only query |
+| Full backend suite on SQLite | ✅ Closed | Phase 13: 263 passed / 1 skipped (see AGENTS.md) |
+| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 13 run against PostgreSQL 16.2: **264 passed, 0 skipped**. Baseline PG run first exposed 5 provisioning failures (derivation_path length) — fixed with migration |
 | Django production deploy checks | ✅ Closed 2026-11-13 | `manage.py check --deploy` with production settings: **no issues** (HSTS preload added; SECRET_KEY minimum length enforced; proxy SSL header for the nginx topology) |
 | Dependency vulnerability scan — Python | ✅ Closed 2026-11-13 | `pip-audit`: no known vulnerabilities |
 | Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; pins unchanged since the Phase 3 CVE analysis (cggmp21 rejected; see review package) |
@@ -21,7 +21,7 @@ Updated: 2026-11-13 (production-readiness pass).
 | SBOMs produced | ✅ Closed 2026-11-13 | `docs/security/sbom/`: backend (CycloneDX), dashboard (CycloneDX), MPC workspace (cargo metadata graph) |
 | SSRF socket-level DNS pinning (resolver + webhooks) | ✅ Closed 2026-11-13 | `waas/common/http_pinning.py`; validated IP is the connected IP, hostname preserved for Host/SNI/cert; unit + resolver-path tests |
 | Solana priority fees | ✅ Closed 2026-11-13 | Median of recent prioritization fees, hard cap 500k micro-lamports/CU, ComputeBudget instruction prepended; graceful zero when the cluster reports none |
-| CI green on `main` | ⚠️ Unverifiable here | Workflow exists (added by the owner via web UI); run results are not visible through the connected tooling — confirm in the GitHub UI |
+| CI green on `main` | ⚠️ Pending Phase 13 push | Workflow rewritten Phase 13 (locked installs, SQLite+PostgreSQL matrix, deploy checks, scans, SBOM); not yet run on GitHub for this phase — confirm in the GitHub UI after push |
 
 ## External evidence (owner actions — cannot be produced in-repo)
 

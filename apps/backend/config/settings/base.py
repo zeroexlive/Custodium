@@ -19,9 +19,13 @@ def env_bool(name: str, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-insecure-secret-key-change-me")
+# No secret fallback in base settings: development/testing set an
+# explicit local-only key, production requires a real one (Phase 13).
+SECRET_KEY = env("DJANGO_SECRET_KEY")
 DEBUG = False
-ALLOWED_HOSTS: list[str] = [h for h in env("DJANGO_ALLOWED_HOSTS", "*").split(",") if h]
+ALLOWED_HOSTS: list[str] = [
+    h.strip() for h in env("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()
+]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -56,6 +60,8 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "waas.common.middleware.CorrelationIdMiddleware",
+    "waas.common.middleware.ApiGuardMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -86,13 +92,15 @@ TEMPLATES = [
 _database_url = env("DATABASE_URL")
 if _database_url.startswith("postgres"):
     _p = urllib.parse.urlparse(_database_url)
+    _q = urllib.parse.parse_qs(_p.query)
     DATABASES = {"default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": _p.path.lstrip("/"),
         "USER": urllib.parse.unquote(_p.username or ""),
         "PASSWORD": urllib.parse.unquote(_p.password or ""),
-        "HOST": _p.hostname or "localhost",
+        "HOST": (_q.get("host") or [_p.hostname or "localhost"])[0],
         "PORT": str(_p.port or 5432),
+        "OPTIONS": ({"sslmode": _q["sslmode"][0]} if "sslmode" in _q else {}),
     }}
 else:
     DATABASES = {"default": {
@@ -144,9 +152,44 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"json-ish": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json-ish"}},
+    "filters": {"redact": {"()": "waas.common.logging_filters.RedactingFilter"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json-ish",
+                             "filters": ["redact"]}},
     "root": {"handlers": ["console"], "level": env("LOG_LEVEL", "INFO")},
 }
+
+# --- Phase 13 baseline security ---
+EXPOSE_TOKEN_IN_RESPONSE = False
+EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "")
+DASHBOARD_BASE_URL = env("DASHBOARD_BASE_URL", "http://localhost:5173")
+# Only these proxy CIDRs may supply X-Forwarded-For / X-Forwarded-Proto.
+TRUSTED_PROXY_CIDRS: list[str] = [
+    c.strip() for c in env("TRUSTED_PROXY_CIDRS").split(",") if c.strip()
+]
+API_MAX_BODY_BYTES = int(env("API_MAX_BODY_BYTES", str(1024 * 1024)))
+API_RATE_LIMIT_PER_MINUTE = int(env("API_RATE_LIMIT_PER_MINUTE", "600"))
+DATA_UPLOAD_MAX_MEMORY_SIZE = API_MAX_BODY_BYTES
+# Credential-endpoint throttles (per identifier+IP fixed windows).
+LOGIN_THROTTLE_LIMIT = int(env("LOGIN_THROTTLE_LIMIT", "10"))
+LOGIN_THROTTLE_WINDOW_SECONDS = int(env("LOGIN_THROTTLE_WINDOW_SECONDS", "300"))
+PASSWORD_RESET_THROTTLE_LIMIT = int(env("PASSWORD_RESET_THROTTLE_LIMIT", "5"))
+PASSWORD_RESET_THROTTLE_WINDOW_SECONDS = int(env("PASSWORD_RESET_THROTTLE_WINDOW_SECONDS", "3600"))
+TOTP_THROTTLE_LIMIT = int(env("TOTP_THROTTLE_LIMIT", "10"))
+TOTP_THROTTLE_WINDOW_SECONDS = int(env("TOTP_THROTTLE_WINDOW_SECONDS", "300"))
+# Staff/superuser accounts must enrol TOTP before using the API
+# beyond /me and the 2FA enrolment endpoints.
+MFA_REQUIRED_FOR_STAFF = env_bool("MFA_REQUIRED_FOR_STAFF", True)
+STEP_UP_MAX_AGE_SECONDS = int(env("STEP_UP_MAX_AGE_SECONDS", "600"))
+ACTIVATION_TOKEN_TTL_HOURS = int(env("ACTIVATION_TOKEN_TTL_HOURS", "72"))
+PASSWORD_RESET_TOKEN_TTL_HOURS = int(env("PASSWORD_RESET_TOKEN_TTL_HOURS", "2"))
+# Cache backs throttling; production requires Redis (cross-instance).
+CACHES = {"default": {
+    "BACKEND": "django.core.cache.backends.redis.RedisCache",
+    "LOCATION": REDIS_URL,
+}} if env("CACHE_BACKEND") == "redis" else {"default": {
+    "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+}}
 
 # TRON node endpoints per network slug (TronGrid-style HTTP API).
 TRON_API_ENDPOINTS: dict[str, list[str]] = {}
