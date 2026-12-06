@@ -118,3 +118,13 @@ remains **not Production Approved**.
 | Versioned OpenAPI contract + Postman collection + deprecation policy | Implemented | `packages/contracts/openapi/`, `docs/api/versioning.md` |
 | Token-gated `/metrics` (aggregate counts, no tenant labels) | Implemented + Tested locally | `config/urls.py` |
 | SSO/SCIM, wider webhook taxonomy, OTEL/alerting, PITR/DR drills | Not implemented / unrun — recorded in evidence matrix | `docs/security/phase-17-evidence-matrix.md` |
+
+## Phase 18 additions (2026-12-07)
+
+| Feature | Status | Where |
+|---|---|---|
+| Release gate registry + fail-closed evaluator (per-chain, sealed evidence, independence, expiry) | Implemented + Tested locally; all chains BLOCKED, zero evidence | `governance/release-gates.json`, `scripts/release_gates.py` |
+| SBOM/provenance generation from lockfiles | Implemented + Tested | `scripts/generate_sbom.py`, `docs/security/sbom/` |
+| Change management, rollback, release-notes template; synthetic tabletop records | Implemented (docs); synthetic drills satisfy no gate | `docs/operations/change-management.md`, `tabletop-drills.md` |
+| Independent review RFP package | Ready to send, not sent | `docs/mpc/review/rfp-package.md` |
+| Independent review/pentest/legal/infra/testnet/ceremony/launch decision | Not done — external/owner gates; production signing OFF | `docs/security/phase-18-evidence-matrix.md` |

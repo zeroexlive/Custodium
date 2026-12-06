@@ -5,20 +5,23 @@ approval decision. Statuses are updated only with evidence; the
 approval itself is a separate, named, dated, written decision by
 the owner (last row). Current verdict: **NOT Production Approved.**
 
-Updated: 2026-12-07 (Phase 17 console/SDK/ops; see `docs/security/phase-17-evidence-matrix.md`).
+Updated: 2026-12-07 (Phase 18 release governance; see
+`docs/security/phase-18-evidence-matrix.md`). Machine-readable gate
+registry: `governance/release-gates.json` + `scripts/release_gates.py`
+(all five chains BLOCKED, zero evidence records).
 
 ## Engineering verification
 
 | Gate | Status | Evidence |
 |---|---|---|
-| Full backend suite on SQLite | ✅ Closed | Phase 17: 299 passed / 7 skipped (PostgreSQL-only concurrency and wei-scale cases skipped; see AGENTS.md) |
-| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 17 run against local PostgreSQL (pgserver): **306 passed, 0 skipped** |
+| Full backend suite on SQLite | ✅ Closed | Phase 18: 308 passed / 7 skipped (PostgreSQL-only concurrency and wei-scale cases skipped; see AGENTS.md) |
+| Full backend suite on **PostgreSQL** (production vendor), incl. wei-scale ledger test and DB-level append-only triggers | ✅ Closed 2026-12-06 | Phase 18 run against local PostgreSQL (pgserver): **315 passed, 0 skipped** |
 | Django production deploy checks | ✅ Closed 2026-11-13 | `manage.py check --deploy` with production settings: **no issues** (HSTS preload added; SECRET_KEY minimum length enforced; proxy SSL header for the nginx topology) |
-| Dependency vulnerability scan — Python | ✅ Closed 2026-11-13 | `pip-audit`: no known vulnerabilities |
-| Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; cggmp21 rejected, cggmp24 alpha risk recorded in ADR 0008; cargo-audit tool still not installed at Phase 14 |
+| Dependency vulnerability scan — Python | ✅ Closed 2026-12-07 | `pip-audit --strict`: no known vulnerabilities (Phase 18 refresh) |
+| Dependency vulnerability scan — Rust | ⏳ Tooling | `cargo audit` run pending its build in the dev VM; cggmp21 rejected, cggmp24 alpha risk recorded in ADR 0008; cargo-audit still unrun at Phase 18 (no cargo tooling in environment) |
 | Dependency vulnerability scan — npm | ⚠️ Blocked here | The sandbox's registry proxy refuses the npm audit endpoint; run `npm audit` in CI or any normal environment before launch |
 | Secret scan (tree + full git history) | ✅ Closed 2026-11-13 | No credentials found (only third-party library fixtures inside the untracked local venv) |
-| SBOMs produced | ✅ Closed 2026-11-13 | `docs/security/sbom/`: backend (CycloneDX), dashboard (CycloneDX), MPC workspace (cargo metadata graph) |
+| SBOMs produced | ✅ Closed 2026-12-07 | `scripts/generate_sbom.py` from lockfiles: backend 63, dashboard 340, MPC 286 components + `provenance.json`; `--check` verifies freshness |
 | SSRF socket-level DNS pinning (resolver + webhooks) | ✅ Closed 2026-11-13 | `waas/common/http_pinning.py`; validated IP is the connected IP, hostname preserved for Host/SNI/cert; unit + resolver-path tests |
 | Solana priority fees | ✅ Closed 2026-11-13 | Median of recent prioritization fees, hard cap 500k micro-lamports/CU, ComputeBudget instruction prepended; graceful zero when the cluster reports none |
 | Dashboard typecheck/tests/build + SDK contract tests | ✅ Closed locally 2026-12-07 | Dashboard 33 tests + build; Python SDK 5, TypeScript SDK 5; browser E2E/screenshot unrun (no browser binary in cell) |
