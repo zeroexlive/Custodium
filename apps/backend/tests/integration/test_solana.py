@@ -363,16 +363,18 @@ def test_priority_fee_instruction_prepended_at_median(ctx) -> None:
     tx = withdraw(ctx, provider, idempotency_key="wd-prio-1")
     assert tx.status == "broadcast"
     message = bytes.fromhex(tx.message_bytes)
-    # The ComputeBudget program is an account key in the message and
-    # the SetComputeUnitPrice data (tag 3 + u64 LE median 20_000)
-    # is present; with no fees reported, neither appears.
+    # ComputeBudget limit (tag 2) is always set so the priority fee
+    # bound is provable; price (tag 3 + median) only when reported.
     assert sol_tx.COMPUTE_BUDGET_PROGRAM in message
     assert bytes([3]) + struct.pack("<Q", 20_000) in message
+    assert bytes([2]) + struct.pack("<I", 200_000) in message
 
     provider2 = FeeProvider(ctx["solana"], [])
     tx2 = withdraw(ctx, provider2, idempotency_key="wd-prio-2")
     assert tx2.status == "broadcast"
-    assert sol_tx.COMPUTE_BUDGET_PROGRAM not in bytes.fromhex(tx2.message_bytes)
+    message2 = bytes.fromhex(tx2.message_bytes)
+    assert bytes([2]) + struct.pack("<I", 200_000) in message2
+    assert bytes([3]) + struct.pack("<Q", 20_000) not in message2
 
 
 def test_priority_fee_is_capped(ctx) -> None:

@@ -341,6 +341,7 @@ def process_sweep(
     sweep: Sweep,
     factories: dispatch.Factories = dispatch.DEFAULT_FACTORIES,
     resolver_kwargs: dict | None = None,
+    authorize=None,
 ) -> Sweep:
     """Advance a sweep from `created` (or `awaiting_approval`
     after quorum) as far as possible. Resolution happens exactly
@@ -357,8 +358,13 @@ def process_sweep(
             "platform halt activated before processing (kill switch)",
         )
     if sweep.status == Sweep.Status.CREATED:
+        claimed = Sweep.objects.filter(
+            pk=sweep.pk, status=Sweep.Status.CREATED
+        ).update(status=Sweep.Status.RESOLVING)
+        if not claimed:
+            sweep.refresh_from_db()
+            return sweep
         sweep.status = Sweep.Status.RESOLVING
-        sweep.save(update_fields=["status", "updated_at"])
         request_id = f"swp:{sweep.id}"
         policy = SweepPolicy.objects.filter(project=sweep.project).first()
         mode = (
@@ -483,21 +489,27 @@ def process_sweep(
     if sweep.status in (Sweep.Status.RESOLVED, Sweep.Status.AWAITING_APPROVAL):
         if sweep.status == Sweep.Status.AWAITING_APPROVAL:
             return sweep  # waiting for quorum; record_sweep_approval re-enters
-        return _execute_sweep(sweep=sweep, factories=factories)
+        return _execute_sweep(sweep=sweep, factories=factories, authorize=authorize)
     return sweep
 
 
 @transaction.atomic
 def _execute_sweep(
-    *, sweep: Sweep, factories: dispatch.Factories = dispatch.DEFAULT_FACTORIES
+    *, sweep: Sweep, factories: dispatch.Factories = dispatch.DEFAULT_FACTORIES,
+    authorize=None,
 ) -> Sweep:
     snapshot = ResolvedDestinationSnapshot.objects.filter(sweep=sweep).first()
     if snapshot is None:
         # Signing without a snapshot is unreachable by
         # construction; if it is ever attempted, fail loudly (§4).
         return _fail(sweep, Sweep.Status.FAILED, "no destination snapshot — signing refused")
+    claimed = Sweep.objects.filter(
+        pk=sweep.pk, status=Sweep.Status.RESOLVED
+    ).update(status=Sweep.Status.SIGNING)
+    if not claimed:
+        sweep.refresh_from_db()
+        return sweep
     sweep.status = Sweep.Status.SIGNING
-    sweep.save(update_fields=["status", "updated_at"])
     try:
         chain_tx = dispatch.execute_transfer(
             wallet=sweep.wallet,
@@ -510,6 +522,7 @@ def _execute_sweep(
             amount=int(sweep.amount or 0),
             idempotency_key=f"swp:{sweep.id}",
             factories=factories,
+            authorize=authorize,
         )
     except GasTopUpPending as exc:
         # Not a failure: a gas top-up is in flight. Return to

@@ -18,6 +18,8 @@ Behaviour contract
 
 from __future__ import annotations
 
+from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 
 from waas.modules.assets.models import Asset
@@ -80,6 +82,7 @@ def preflight_transfer(
     asset,
     operation_key: str,
     factories,
+    authorize=None,
 ) -> None:
     """Raise :class:`GasTopUpPending` when the transfer must wait
     for a gas top-up; return silently in every other case."""
@@ -124,9 +127,31 @@ def preflight_transfer(
         # subject to the daily cap.
 
     today_start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
-    used_today = GasTopUp.objects.filter(
-        station=station, created_at__gte=today_start
-    ).count()
+    # Cap check + attempt recording under the station row lock so
+    # concurrent preflights cannot overshoot the daily cap; retries
+    # count as attempts on the day they are made.
+    with transaction.atomic():
+        GasStation.objects.select_for_update().get(pk=station.pk)
+        used_today = GasTopUp.objects.filter(
+            station=station, last_attempt_at__gte=today_start
+        ).aggregate(total=Sum("attempts"))["total"] or 0
+        if used_today < station.max_topups_per_day:
+            if topup is None:
+                topup, _created = GasTopUp.objects.get_or_create(
+                    operation_key=operation_key,
+                    defaults={
+                        "station": station, "target_wallet": wallet,
+                        "network": network, "amount": station.topup_amount,
+                    },
+                )
+            topup.status = GasTopUp.Status.PENDING
+            topup.failure_reason = ""
+            if topup.last_attempt_at is None or topup.last_attempt_at < today_start:
+                topup.attempts = 1
+            else:
+                topup.attempts += 1
+            topup.last_attempt_at = timezone.now()
+            topup.save()
     if used_today >= station.max_topups_per_day:
         raise GasTopUpPending(
             f"gas station daily top-up cap reached ({station.max_topups_per_day})"
@@ -135,18 +160,6 @@ def preflight_transfer(
     native = _native_asset(network)
     if native is None:
         return
-    if topup is None:
-        topup = GasTopUp(
-            station=station,
-            target_wallet=wallet,
-            network=network,
-            amount=station.topup_amount,
-            operation_key=operation_key,
-        )
-    else:
-        topup.status = GasTopUp.Status.PENDING
-        topup.failure_reason = ""
-    topup.save()
 
     from waas.modules.operations import dispatch
 
@@ -159,6 +172,7 @@ def preflight_transfer(
             amount=int(station.topup_amount),
             idempotency_key=f"gas:{operation_key}",
             factories=factories,
+            authorize=authorize,
         )
     except Exception as exc:
         topup.status = GasTopUp.Status.FAILED

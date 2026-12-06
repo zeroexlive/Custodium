@@ -48,6 +48,7 @@ WaaS products are compared on). Status meanings:
 | Withdrawals with policy engine: hard limits, approval quorum, maker-checker | Available | operations |
 | Versioned policy rule sets, simulation/decision trace, scoped halts, treasury batches | Implemented + Tested locally (Phase 15; dashboard UI pending) | operations policy API; `docs/security/phase-15-evidence-matrix.md` |
 | Per-wallet/network/asset reconciliation report | Implemented + Tested locally (Phase 15) | indexing `wallet_reconciliation_report` |
+| Authorized sign-site intent consumption + fee bounds (5 chains) | Implemented + Tested locally (Phase 16, offline); funded testnet qualification blocked | `mpcsigner/authorized.py`; `docs/security/phase-16-evidence-matrix.md` |
 | **Destination address book + optional withdrawal allowlist enforcement** | **Added 2026-11-13** | `/address-book`, `/address-book/policy`; enforced beside the blacklist check in withdrawal creation |
 | Manual blacklist (never an AML/KYT claim) | Available | blacklist |
 | Service fee + actual network fee accounting | Available | operations |

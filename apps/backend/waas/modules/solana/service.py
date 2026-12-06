@@ -17,11 +17,21 @@ holds the reservation). Solana specifics:
 
 from __future__ import annotations
 
+import hashlib
+
 from django.db import transaction
 
 from waas.modules.assets.models import Asset
 from waas.modules.blacklist import services as blacklist_services
 from waas.modules.ledger import services as ledger_services
+from waas.modules.mpcsigner.authorized import (
+    AuthorizationError,
+    PreparedTransfer,
+    asset_identity,
+)
+from waas.modules.mpcsigner.authorized import (
+    sign_message as authorized_sign_message,
+)
 from waas.modules.networks.models import BlockchainNetwork
 from waas.modules.wallets.models import Address, Wallet
 from waas.modules.wallets.services import record_derived_address
@@ -40,6 +50,19 @@ SOLANA_SLUGS = ("solana", "solana-devnet")
 # above this ceiling — 500k micro-lamports/CU ≈ at most ~0.03 SOL
 # for a typical token transfer's compute usage.
 PRIORITY_FEE_CAP_MICRO_LAMPORTS = 500_000
+COMPUTE_UNIT_LIMIT = 200_000
+BASE_FEE_LAMPORTS = 5_000
+ATA_RENT_LAMPORTS = 2_039_280  # 165-byte token account, verified bound fallback
+
+
+def solana_fee_bound(*, priority_price: int, destination_ata_exists: bool,
+                     is_token: bool) -> int:
+    """Provable pre-sign fee bound: base fee + priority fee at the
+    explicit compute-unit limit + destination ATA rent when the
+    account must be created."""
+    priority = -(-priority_price * COMPUTE_UNIT_LIMIT // 1_000_000)
+    rent = ATA_RENT_LAMPORTS if is_token and not destination_ata_exists else 0
+    return BASE_FEE_LAMPORTS + priority + rent
 
 
 def _priority_fee_price(provider, fee_payer_address: str) -> int:
@@ -104,6 +127,8 @@ def execute_withdrawal(
     provider: SolanaProvider,
     actor_type: str = "api",
     actor_id: str = "",
+    authorization=None,
+    authorize=None,
 ) -> SolanaTransaction:
     existing = SolanaTransaction.objects.filter(idempotency_key=idempotency_key).first()
     if existing is not None:
@@ -116,6 +141,10 @@ def execute_withdrawal(
         raise SolanaServiceError("destination is not a valid Solana address")
     if amount <= 0:
         raise SolanaServiceError("amount must be positive")
+    if asset.token_program and asset.token_program != keys.TOKEN_PROGRAM:
+        raise SolanaServiceError(
+            "non-classic token program assets are not supported (fail closed)"
+        )
     if blacklist_services.is_blacklisted(
         address=to_address, network=network, project=wallet.project
     ):
@@ -191,11 +220,18 @@ def execute_withdrawal(
                 )
             ]
         priority_price = _priority_fee_price(provider, owner_address)
-        if priority_price > 0:
-            instructions = [
-                sol_tx.set_compute_unit_price(micro_lamports=priority_price),
-                *instructions,
-            ]
+        destination_ata_exists = True
+        if tx.is_token:
+            probe = getattr(provider, "account_exists", None)
+            destination_ata_exists = bool(
+                probe(destination_ata_address)
+            ) if probe is not None else False
+        instructions = [
+            sol_tx.set_compute_unit_limit(units=COMPUTE_UNIT_LIMIT),
+            *([sol_tx.set_compute_unit_price(micro_lamports=priority_price)]
+              if priority_price > 0 else []),
+            *instructions,
+        ]
         compiled = sol_tx.compile_message(
             fee_payer=owner, instructions=instructions, recent_blockhash=blockhash_bytes
         )
@@ -205,8 +241,27 @@ def execute_withdrawal(
     tx.message_bytes = compiled.message_bytes.hex()
     tx.save(update_fields=["recent_blockhash", "message_bytes", "updated_at"])
 
+    fee_bound = solana_fee_bound(
+        priority_price=priority_price,
+        destination_ata_exists=destination_ata_exists,
+        is_token=bool(tx.is_token),
+    )
+    prepared = PreparedTransfer(
+        network=network.slug, asset_id=asset_identity(asset),
+        fee_asset_id=f"{network.slug}:native",
+        source_address=owner_address, destination_address=to_address,
+        amount=amount, fee_bound=fee_bound,
+        signing_payload_hash=hashlib.sha256(compiled.message_bytes).hexdigest(),
+        payload_hash=hashlib.sha256(compiled.message_bytes).hexdigest(),
+        nonce_or_sequence=blockhash,
+    )
     try:
-        signature = signer.sign_message(wallet=wallet, message=compiled.message_bytes)
+        signature = authorized_sign_message(
+            signer, wallet, compiled.message_bytes, prepared,
+            authorization=authorization, authorize=authorize,
+        )
+    except AuthorizationError as exc:
+        return _abort(tx, f"authorization refused: {exc}")
     except SigningUnavailable as exc:
         return _abort(tx, f"signing unavailable: {exc}")
     if len(signature) != 64:

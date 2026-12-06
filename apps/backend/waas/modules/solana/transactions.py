@@ -152,6 +152,17 @@ def set_compute_unit_price(*, micro_lamports: int) -> Instruction:
     )
 
 
+def set_compute_unit_limit(*, units: int) -> Instruction:
+    """ComputeBudget::SetComputeUnitLimit (instruction index 2)."""
+    if units <= 0:
+        raise ValueError("units must be positive")
+    return Instruction(
+        program_id=COMPUTE_BUDGET_PROGRAM,
+        accounts=(),
+        data=bytes([2]) + struct.pack("<I", units),
+    )
+
+
 def system_transfer(*, from_pubkey: bytes, to_pubkey: bytes, lamports: int) -> Instruction:
     """SystemProgram::Transfer (instruction index 2)."""
     if lamports <= 0:

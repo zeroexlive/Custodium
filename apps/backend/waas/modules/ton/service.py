@@ -17,6 +17,7 @@ TON specifics on top of the platform pipeline semantics:
 
 from __future__ import annotations
 
+import hashlib
 import time
 
 from django.db import transaction
@@ -24,6 +25,14 @@ from django.db import transaction
 from waas.modules.assets.models import Asset
 from waas.modules.blacklist import services as blacklist_services
 from waas.modules.ledger import services as ledger_services
+from waas.modules.mpcsigner.authorized import (
+    AuthorizationError,
+    PreparedTransfer,
+    asset_identity,
+)
+from waas.modules.mpcsigner.authorized import (
+    sign_message as authorized_sign_message,
+)
 from waas.modules.networks.models import BlockchainNetwork
 from waas.modules.solana.signing import Ed25519SignerPort, SigningUnavailable
 from waas.modules.wallets.models import Address, Wallet
@@ -36,6 +45,7 @@ from .provider import BroadcastRejected, ProviderUnavailable, TonError, TonProvi
 
 TON_SLUGS = ("ton", "ton-testnet")
 JETTON_ATTACH_NANO = 50_000_000  # 0.05 TON gas/forwarding attach
+TON_NATIVE_FEE_RESERVE_NANO = 50_000_000  # bound reserve; drift recorded at confirm (A11)
 
 
 class TonServiceError(Exception):
@@ -107,6 +117,8 @@ def execute_withdrawal(
     provider: TonProvider,
     actor_type: str = "api",
     actor_id: str = "",
+    authorization=None,
+    authorize=None,
 ) -> TonTransaction:
     existing = TonTransaction.objects.filter(idempotency_key=idempotency_key).first()
     if existing is not None:
@@ -200,15 +212,31 @@ def execute_withdrawal(
     if wallet_v4.wallet_address_raw(public_key=public_key) != from_raw:
         return _abort(tx, "signer key does not match the wallet contract address")
 
-    valid_until = int(time.time()) + 3600
+    valid_until = int(time.time()) + 900  # align with intent max lifetime
     prepared = wallet_v4.prepare_transfer(
         public_key=public_key,
         seqno=seqno,
         internal=internal,
         valid_until=valid_until,
     )
+    fee_bound = JETTON_ATTACH_NANO if is_jetton else TON_NATIVE_FEE_RESERVE_NANO
+    prepared_facts = PreparedTransfer(
+        network=network.slug, asset_id=asset_identity(asset),
+        fee_asset_id=f"{network.slug}:native",
+        source_address=from_raw, destination_address=to_address,
+        destination_aliases=(to_raw,),
+        amount=amount, fee_bound=fee_bound,
+        signing_payload_hash=hashlib.sha256(prepared.signing_hash).hexdigest(),
+        payload_hash=hashlib.sha256(prepared.signing_hash).hexdigest(),
+        nonce_or_sequence=str(seqno),
+    )
     try:
-        signature = signer.sign_message(wallet=wallet, message=prepared.signing_hash)
+        signature = authorized_sign_message(
+            signer, wallet, prepared.signing_hash, prepared_facts,
+            authorization=authorization, authorize=authorize,
+        )
+    except AuthorizationError as exc:
+        return _abort(tx, f"authorization refused: {exc}")
     except SigningUnavailable as exc:
         return _abort(tx, f"signing unavailable: {exc}")
     init = None

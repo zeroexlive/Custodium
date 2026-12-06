@@ -274,7 +274,7 @@ def test_daily_cap_defers_without_topup(ctx) -> None:
     provider = FakeProvider(ctx["network"])
     request = make_request(ctx, idempotency_key="cap-1")
     out = services.dispatch_withdrawal(request=request, factories=factories(ctx, provider))
-    assert out.status == WithdrawalRequest.Status.APPROVED
+    assert out.status == WithdrawalRequest.Status.APPROVED, out.status_reason
     assert "cap" in out.status_reason
     assert GasTopUp.objects.count() == 0
     assert provider.sent == []

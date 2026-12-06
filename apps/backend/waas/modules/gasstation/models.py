@@ -71,5 +71,7 @@ class GasTopUp(models.Model):
     chain_tx_id = models.CharField(max_length=64, blank=True)
     chain_tx_hash = models.CharField(max_length=128, blank=True)
     failure_reason = models.CharField(max_length=500, blank=True)
+    attempts = models.PositiveIntegerField(default=0)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

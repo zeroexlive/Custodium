@@ -1744,3 +1744,42 @@ a separate written approval decision; neither exists.
   GitHub CI for this phase. Status unchanged: NOT Security
   Reviewed, NOT Production Approved, production signing OFF,
   no mainnet/real funds/credentials.
+
+### 2026-12-07 — Phase 16: chain qualification (Master Prompt v2.0)
+
+- Base `main` `44eb0cd` (Phase 15 merge, PR #32); branch
+  `phase-16-chain-qualification`; no workflow-file change
+  (Phase 13 workflow update still owner-paste pending).
+  Evidence: `docs/security/phase-16-evidence-matrix.md`.
+- Authorized sign-site consumption in all four chain families:
+  prepared-transfer facts verified against bound intent
+  (network, asset identity, source/destination, amount, fee
+  bound, nonce/sequence, payload hashes, expiry) before
+  `sign_*_authorized`; persisted intent/bundle consumed via
+  dispatch and synchronous authorize callback threaded through
+  sweeps/gas; no blind downgrade. Fee bounds: EVM
+  gas×max-fee, TRON fee-limit, Solana base+priority at explicit
+  CU limit+ATA rent, TON gross attach/native reserve (A11
+  weaker bound). Adapter contract in `waas/chains/base/`,
+  mainnet launch gate, Solana non-classic token-program
+  refusal, TON valid-until aligned to intent lifetime, sweep
+  CAS claim, gas cap lock + attempt counting.
+- Live evidence: public testnet RPC read-only probes only
+  (BSC testnet chain 97, Solana devnet genesis, TRON Nile
+  block, TON testnet masterchain; Sepolia blocked from this
+  cell). Funded testnet qualification NOT run on any chain —
+  no funded wallets, token identities, RPC credentials, signer
+  cluster, or approval keys provided; harness in
+  `tests/blockchain_testnets/` reports blocked with exact
+  prerequisites. Phase 16 exit NOT met; A11 partially
+  addressed, still open.
+- Verified locally (exact): backend SQLite **290 passed /
+  7 skipped**; PostgreSQL 16.2 **297 passed / 0 skipped**;
+  Ruff clean on touched paths; migrations check clean.
+  Dashboard untouched/unrun.
+- NOT verified / open: funded testnet flows, independent
+  review, full pipeline transaction splitting, EVM stuck-tx/
+  finalised gating, TRON solidified/energy, Solana durable
+  nonce, TON V5/bounce/storage, fee ledger posting, GitHub CI
+  for this phase. Status unchanged: NOT Security Reviewed,
+  NOT Production Approved, production signing OFF.

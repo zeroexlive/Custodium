@@ -71,6 +71,15 @@ class SolanaProvider:
         result = self._call("getLatestBlockhash", [{"commitment": "finalized"}])
         return str(result["value"]["blockhash"])  # type: ignore[index]
 
+    def account_exists(self, address: str) -> bool:
+        result = self._call(
+            "getAccountInfo", [address, {"commitment": "finalized"}]
+        )
+        return bool(isinstance(result, dict) and result.get("value"))
+
+    def rent_exempt_minimum(self, data_len: int = 165) -> int:
+        return int(self._call("getMinimumBalanceForRentExemption", [data_len]))
+
     def get_balance(self, address: str) -> int:
         result = self._call("getBalance", [address])
         return int(result["value"])  # type: ignore[index]
