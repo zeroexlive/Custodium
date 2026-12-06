@@ -156,3 +156,26 @@ suspension), escalation path, and the incident-response entry point
   the dashboard explains it, and the runbook works.
 - An alert that fires without a runbook, or a runbook step that fails,
   is filed as a defect before the exercise ends.
+
+## 12. Phase 17 implementation status (2026-12-07)
+
+Implemented and tested locally:
+
+- `GET /healthz` (liveness, no dependencies) and `GET /readyz`
+  (database check) — pre-existing, retained.
+- `GET /metrics`: Prometheus text format, **disabled (404) unless
+  `METRICS_TOKEN` is configured**, then requires the
+  `X-Metrics-Token` header. Aggregate counts only (withdrawals,
+  outbox, webhook deliveries, active scoped halts by status/scope,
+  signer-gate state) — no tenant identifiers, amounts, or secrets
+  in labels.
+- Correlation IDs on API errors and log redaction (Phase 13).
+
+Not implemented / not claimed: OpenTelemetry traces, per-endpoint
+latency histograms, indexer-lag/RPC/signer metrics exporters,
+Alertmanager rules, Grafana dashboards, measured SLOs. The SLO
+table above remains targets to validate, not guarantees. Alert
+runbook links: reconciliation differences →
+`operations/reconciliation.md`; incidents →
+`security/incident-response.md`; halts are raised/released from
+the dashboard Operations view (step-up, audited).

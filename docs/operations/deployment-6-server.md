@@ -198,3 +198,22 @@ S3 → add a read replica; S2 → one worker host per chain family;
 coordinator → its own host. The MPC participant count **never**
 changes for existing wallet groups — scaling signing is a security
 decision, not an autoscaling event (topology doc §5).
+
+## Phase 17 deployment-hardening notes (2026-12-07, no deployment performed)
+
+- Set `METRICS_TOKEN` from the secret manager if `/metrics` is
+  scraped; leave unset to keep the endpoint disabled. Scrape only
+  from the monitoring host; the token is not a tenant credential.
+- Trust domains stay separated: dashboard/API, workers/indexers,
+  PostgreSQL/Redis, and signer nodes on distinct hosts/firewall
+  zones; signers never publicly reachable; production signer URL
+  must be HTTPS (enforced at boot, Phase 13).
+- Secrets (Django secret, Fernet key, signer token, metrics token,
+  DB/Redis credentials) come from KMS/Vault or the host secret
+  store — never from the repo, images, or database backups.
+- Migrations: apply with the release, keep the previous image for
+  rollback; Phase 17 adds only additive wallet label columns
+  (wallets 0005), safe to roll back by ignoring the columns.
+- This section documents hardening only. No deployment, six-host
+  verification, or DR drill on real infrastructure was performed
+  in Phase 17; those remain Phase 18 gates.

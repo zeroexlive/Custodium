@@ -46,8 +46,8 @@ WaaS products are compared on). Status meanings:
 | Deposit detection, confirmations, reorg reversal, blacklist holds | Available | indexing |
 | Transaction lookup by hash (tenant + public projections) | Available | `/transactions/lookup` |
 | Withdrawals with policy engine: hard limits, approval quorum, maker-checker | Available | operations |
-| Versioned policy rule sets, simulation/decision trace, scoped halts, treasury batches | Implemented + Tested locally (Phase 15; dashboard UI pending) | operations policy API; `docs/security/phase-15-evidence-matrix.md` |
-| Per-wallet/network/asset reconciliation report | Implemented + Tested locally (Phase 15) | indexing `wallet_reconciliation_report` |
+| Versioned policy rule sets, simulation/decision trace, scoped halts, treasury batches | Implemented + Tested locally (Phase 15 backend; Phase 17 Operations console GUI) | operations policy API + dashboard Operations view; `docs/security/phase-17-evidence-matrix.md` |
+| Per-wallet/network/asset reconciliation report | Implemented + Tested locally (Phase 15; Phase 17 console endpoint + GUI) | indexing `wallet_reconciliation_report`; Operations view |
 | Authorized sign-site intent consumption + fee bounds (5 chains) | Implemented + Tested locally (Phase 16, offline); funded testnet qualification blocked | `mpcsigner/authorized.py`; `docs/security/phase-16-evidence-matrix.md` |
 | **Destination address book + optional withdrawal allowlist enforcement** | **Added 2026-11-13** | `/address-book`, `/address-book/policy`; enforced beside the blacklist check in withdrawal creation |
 | Manual blacklist (never an AML/KYT claim) | Available | blacklist |
@@ -107,3 +107,14 @@ funded live-testnet soaks, key ceremony and DR drills on real
 infrastructure, and the written production approval decision.
 Until then the signer gate stays off by default and Custodium
 remains **not Production Approved**.
+
+## Phase 17 additions (2026-12-07)
+
+| Feature | Status | Where |
+|---|---|---|
+| Operations console (approvals queue with policy trace, intent bundles, rule sets, halts, treasury batches, reconciliation, platform halt, journal export) | Implemented + Tested locally; browser E2E/screenshot unrun (no browser in cell) | dashboard Operations view |
+| Wallet purpose/group labels (deposit/treasury/payout/reserve) | Implemented + Tested locally; hot/warm/cold enforcement not claimed | wallets 0005 |
+| Python + TypeScript SDKs (HMAC vectors, error taxonomy, idempotent retries, webhook verification) | Implemented + Tested locally | `packages/sdk/` |
+| Versioned OpenAPI contract + Postman collection + deprecation policy | Implemented | `packages/contracts/openapi/`, `docs/api/versioning.md` |
+| Token-gated `/metrics` (aggregate counts, no tenant labels) | Implemented + Tested locally | `config/urls.py` |
+| SSO/SCIM, wider webhook taxonomy, OTEL/alerting, PITR/DR drills | Not implemented / unrun — recorded in evidence matrix | `docs/security/phase-17-evidence-matrix.md` |
