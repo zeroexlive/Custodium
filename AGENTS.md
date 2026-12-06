@@ -77,7 +77,8 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
 | 12 | Hardening & Production Preparation | Preparation scope implemented — merged to `main` 2026-11-12 (PR #13, merge `878fa4f`). **Custodium is NOT Production Approved** (independent review/pentest/legal/soaks open; see history) |
 | 13 | Reproducible Verification & Baseline Security (v2.0) | Implemented + Tested locally 2026-12-06 on branch `phase-13-baseline-security` (A04/A05/A10 fixed, A12 partial; see history + evidence matrix). CI run on GitHub pending push; not Security Reviewed / Production Approved |
 | 14 | MPC Authorization & Key Lifecycle (v2.0) | Implemented + Tested locally 2026-12-06 on branch `phase-14-mpc-authorization` (A01/A02/A06/A07/A09 implemented, A12 partial; exit open: independent review, chain payload reconstruction, multi-host TLS rehearsal, cargo-audit). Not Security Reviewed / Production Approved; signing disabled |
-| 15–20 | Financial integrity → release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
+| 15 | Financial Integrity & Policy Engine (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-15-financial-integrity` (A03/A08 implemented; policy engine, scoped halts, leases/outbox, wallet reconciliation; intent supply partial — chain sign-site consumption remains Phase 16). Not Security Reviewed / Production Approved; signing disabled |
+| 16–20 | Five-chain qualification → release governance → Bitcoin (gated) → AML/KYT (approval-gated) | Planned (Master Prompt v2.0) |
 
 ## Environment notes (this dev VM, 2026-11-12)
 
@@ -1680,3 +1681,66 @@ a separate written approval decision; neither exists.
   Approved, production signing OFF, no mainnet/real
   funds/credentials. Phase 14 exit requires independent
   cryptographic review.
+### 2026-12-07 — Phase 15: financial integrity & policy engine (Master Prompt v2.0)
+
+- Base `main` `544ff7a` (Phase 14 merge, PR #31); branch
+  `phase-15-financial-integrity`; no workflow-file change in this
+  phase (Phase 13 workflow update still owner-paste pending).
+  Evidence: `docs/security/phase-15-evidence-matrix.md`;
+  ADR 0009 records PostgreSQL durable workers before Temporal.
+- A03: withdrawal creation locks the wallet row before legacy
+  daily-limit and policy velocity evaluation (lock order wallet
+  → request → ledger accounts); approvals lock the request row;
+  dispatch uses a conditional lease claim; ledger journal
+  idempotency is savepoint-safe on PostgreSQL; a journal entry
+  can be reversed at most once by DB constraint.
+- A08: canonical withdrawal intent fingerprints; same
+  idempotency key + same intent replays, changed intent is a
+  conflict (HTTP 409). Sweep creation, ledger reservations, and
+  journal posting apply the same replay/conflict rule.
+- Policy: deterministic versioned rule sets across platform,
+  organization, project, wallet, network, and asset scopes;
+  operation/source/destination/amount/velocity/time/role/fee
+  conditions; deny precedence, largest quorum, fail-closed
+  no-match, integer limits only and no FX conversion; dual
+  activation, rollback as a new draft, simulation with decision
+  trace; approval expiry and intent-bound approvals.
+- Durable operations: explicit withdrawal transition table,
+  dispatch leases/heartbeats/reclaim, chain execution outside
+  the operations DB transaction, existing chain transaction
+  reconciliation before retry/failure, TON transport-unknown
+  broadcast preserved as ambiguous, EVM dropped transactions
+  confirmable, transactional outbox
+  with dedupe/lease/backoff, scoped platform/org/project/
+  network/wallet halts, worker expiry/reclaim/outbox passes.
+- Treasury/reconciliation: dual-approved batches of individually
+  traceable approved withdrawals; consolidation schedules/due
+  calculation with no destination field; sweep resolver/static
+  invariant unchanged; per-wallet/network/asset reconciliation
+  report excluding reorged-out deposits and disclosing shared
+  ledger scope.
+- Phase 14 intent supply is partial: policy version/fee ceiling
+  persist on withdrawals and bound intents plus opaque approval
+  bundles can be validated/persisted before signing, with no
+  approval keys in Django. Chain sign sites do not yet consume
+  the persisted bundle end-to-end; per-chain payload
+  reconstruction and final Solana/TON fee-bound proof remain
+  Phase 16. Signing remains disabled/fail-closed.
+- Verified locally (exact): Ruff clean on touched backend
+  paths; `makemigrations --check --dry-run` no changes (only the
+  known SQLite ledger warning); full SQLite suite **277 passed /
+  7 skipped**; full PostgreSQL 16.2 suite **284 passed / 0
+  skipped**, including concurrent daily-limit (exactly 3×30
+  accepted under a 100 limit), duplicate/conflicting
+  idempotency, approval quorum, dispatch claim, and journal
+  conflict tests. Dashboard untouched/unrun.
+- NOT verified / open: independent cryptographic/security
+  review, dashboard UI for new controls, full treasury liquidity
+  visibility/budget alerts/automated consolidation execution,
+  complete gas-station funding-limit policy, full chain-pipeline
+  transaction splitting and sweep/gas claim/cap hardening,
+  Temporal wiring,
+  live-chain/testnet soak, multi-host/load/chaos evidence, and
+  GitHub CI for this phase. Status unchanged: NOT Security
+  Reviewed, NOT Production Approved, production signing OFF,
+  no mainnet/real funds/credentials.

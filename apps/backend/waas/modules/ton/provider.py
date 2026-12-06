@@ -173,6 +173,11 @@ class TonProvider:
                 params={"boc": base64.b64encode(boc).decode()},
                 post=True,
             )
+        except ProviderUnavailable:
+            # Transport outcome is unknown: the message may have
+            # reached the network. Preserve the ambiguous-broadcast
+            # signal so the reservation stays held for reconciliation.
+            raise
         except TonError as exc:
             raise BroadcastRejected(str(exc)) from exc
         if isinstance(result, dict) and result.get("hash"):

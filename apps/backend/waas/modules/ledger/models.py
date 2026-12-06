@@ -134,7 +134,13 @@ class JournalEntry(ImmutableModel):
         constraints = [
             models.UniqueConstraint(
                 fields=["project", "idempotency_key"], name="uniq_journal_project_idempotency"
-            )
+            ),
+            # An entry can be reversed at most once (Phase 15).
+            models.UniqueConstraint(
+                fields=["reverses"],
+                condition=models.Q(reverses__isnull=False),
+                name="uniq_journal_single_reversal",
+            ),
         ]
 
     def __str__(self) -> str:

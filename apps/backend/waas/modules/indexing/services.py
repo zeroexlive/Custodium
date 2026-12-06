@@ -528,3 +528,84 @@ def reconciliation_report(*, network: BlockchainNetwork) -> dict:
             }
         )
     return {"network": network.slug, "assets": rows}
+
+
+def wallet_reconciliation_report(*, wallet, network: BlockchainNetwork) -> dict:
+    """Per-wallet/network/asset reconciliation (Phase 15).
+
+    Expected wallet-attributable custody is observed deposits to
+    this wallet (excluding reorged-out deposits) minus confirmed
+    outbound chain transactions from this wallet. The ledger side
+    is the wallet scope's customer claim: available + pending +
+    withdrawal-reserved balances for the wallet's external scope
+    (``external_customer_id`` or ``wallet:<id>``). Custody
+    accounts themselves are project-scoped, so this report does
+    not pretend to partition pooled custody by wallet; a shared
+    external scope is reported explicitly because several wallets
+    can contribute to one customer claim.
+    """
+    from django.db.models import Sum
+
+    from waas.modules.evm.models import EvmTransaction
+    from waas.modules.ledger.models import LedgerAccount
+    from waas.modules.solana.models import SolanaTransaction
+    from waas.modules.ton.models import TonTransaction
+    from waas.modules.tron.models import TronTransaction
+
+    scope = _scope_for_wallet(wallet)
+    deposit_totals = {
+        row["asset"]: int(row["total"] or 0)
+        for row in ObservedDeposit.objects.filter(wallet=wallet, network=network)
+        .exclude(status=ObservedDeposit.Status.REORGED_OUT)
+        .values("asset")
+        .annotate(total=Sum("amount"))
+    }
+    withdrawal_totals: dict = {}
+    for model in (EvmTransaction, TronTransaction, SolanaTransaction, TonTransaction):
+        for row in (
+            model.objects.filter(
+                wallet=wallet, network=network, status=model.Status.CONFIRMED
+            )
+            .values("asset")
+            .annotate(total=Sum("amount"))
+        ):
+            withdrawal_totals[row["asset"]] = withdrawal_totals.get(
+                row["asset"], 0
+            ) + int(row["total"] or 0)
+    rows = []
+    for asset in Asset.objects.filter(network=network):
+        ledger_claim = sum(
+            ledger_services.account_balance(account)
+            for account in LedgerAccount.objects.filter(
+                project=wallet.project,
+                asset=asset,
+                external_ref=scope,
+                account_type__in=[
+                    AccountType.CUSTOMER_AVAILABLE,
+                    AccountType.CUSTOMER_PENDING,
+                    AccountType.WITHDRAWAL_RESERVED,
+                ],
+            )
+        )
+        deposits = deposit_totals.get(asset.id, 0)
+        withdrawals = withdrawal_totals.get(asset.id, 0)
+        expected = deposits - withdrawals
+        rows.append(
+            {
+                "asset": asset.symbol,
+                "contract_or_mint_address": asset.contract_or_mint_address,
+                "observed_deposits": str(deposits),
+                "settled_withdrawals": str(withdrawals),
+                "expected_wallet_custody": str(expected),
+                "ledger_customer_claim": str(ledger_claim),
+                "difference": str(ledger_claim - expected),
+                "balanced": ledger_claim == expected,
+            }
+        )
+    return {
+        "wallet_id": str(wallet.id),
+        "project_id": str(wallet.project_id),
+        "network": network.slug,
+        "ledger_scope": scope,
+        "assets": rows,
+    }

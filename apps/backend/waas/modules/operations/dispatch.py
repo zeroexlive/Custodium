@@ -154,6 +154,20 @@ def execute(request, *, factories: Factories = DEFAULT_FACTORIES):
     )
 
 
+def existing_chain_tx(request):
+    """The chain transaction already created for this withdrawal,
+    if any (Phase 15 ambiguous-broadcast reconciliation). Chain
+    pipelines key their rows by the same idempotency key, so a
+    retry after a crash finds the original instead of resending.
+    """
+    try:
+        family = family_of(request.network)
+    except ValueError:
+        return None
+    model = chain_tx_model(family)
+    return model.objects.filter(idempotency_key=f"wd:{request.id}").first()
+
+
 def confirm(chain_tx, *, network: BlockchainNetwork, factories: Factories = DEFAULT_FACTORIES):
     """Advance a chain transaction toward settlement."""
     family = family_of(network)
