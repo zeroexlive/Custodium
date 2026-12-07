@@ -175,6 +175,10 @@ def provision_wallet(
     with transaction.atomic():
         for network in BlockchainNetwork.objects.all().order_by("slug"):
             family = family_for_slug(network.slug)
+            if family == "bitcoin":
+                # Phase 19: no Bitcoin address derivation from MPC
+                # primitives until compatibility + review (ADR 0010).
+                continue
             key_id = ecdsa_key_id if family in ("evm", "tron") else ed25519_key_id
             record_derived_address(
                 wallet=wallet,

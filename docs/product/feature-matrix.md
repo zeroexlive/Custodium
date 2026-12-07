@@ -73,10 +73,10 @@ WaaS products are compared on). Status meanings:
 
 ## Deliberately out of scope
 
-- **UTXO chains (Bitcoin etc.)** — the mandated chain set is
-  ETH/BSC/TRON/Solana/TON; the account-model ledger and pipelines
-  are built for it. Adding UTXO is a product decision, not a gap
-  fix.
+- **UTXO chains beyond Bitcoin** — Bitcoin/UTXO implemented
+  gated + disabled in Phase 19 (ADR 0010, P2WPKH-only design,
+  mainnet refused, gates blocked). Other UTXO chains remain
+  separate gated proposals.
 - **Staking, NFTs, swaps/DEX, fiat on/off-ramps** — not part of
   the custody specification.
 - **AML/KYT/sanctions screening** — excluded by spec; the manual
