@@ -52,8 +52,9 @@ def test_shipped_registry_blocks_every_chain_by_default():
         assert len(result["chains"][chain]["blocking_gates"]) == len(REGISTRY["gates"])
 
 
-def test_registry_covers_five_chains_and_external_gates():
-    assert CHAINS == ["ethereum", "bsc", "tron", "solana", "ton"]
+def test_registry_covers_six_chains_and_external_gates():
+    # Phase 19 added bitcoin; every chain incl. bitcoin stays blocked.
+    assert CHAINS == ["ethereum", "bsc", "tron", "solana", "ton", "bitcoin"]
     gate_ids = {g["id"] for g in REGISTRY["gates"]}
     assert {
         "independent-crypto-review",
@@ -142,7 +143,7 @@ def test_missing_evidence_refs_and_wrong_role_refused():
 def test_unknown_gate_and_chain_refused():
     unknown_gate = release_gates.seal_record({"gate_id": "no-such-gate", "decision": "approved"})
     gate = next(g for g in REGISTRY["gates"] if g["scope"] == "chain")
-    unknown_chain = synthetic_record(gate, "bitcoin")
+    unknown_chain = synthetic_record(gate, "dogecoin")
     result = release_gates.evaluate(REGISTRY, [unknown_gate, unknown_chain], now=NOW)
     assert len(result["invalid_records"]) == 2
     assert result["satisfied_gates"] == []

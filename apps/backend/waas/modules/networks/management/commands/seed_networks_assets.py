@@ -26,6 +26,12 @@ NETWORKS = [
     ("solana-devnet", "Solana Devnet", None, "SOL", 9, "ed25519", True, 32, "Testnet"),
     ("ton", "TON", None, "TON", 9, "ed25519", False, 0, "Shardchain finality via masterchain"),
     ("ton-testnet", "TON Testnet", None, "TON", 9, "ed25519", True, 0, "Testnet"),
+    # Phase 19 Bitcoin/UTXO: planned + disabled; no mainnet approval.
+    ("bitcoin", "Bitcoin", None, "BTC", 8, "ecdsa_secp256k1", False, 6,
+     "Probabilistic; 6 confirmations convention"),
+    ("bitcoin-testnet", "Bitcoin Testnet", None, "BTC", 8, "ecdsa_secp256k1", True, 6, "Testnet"),
+    ("bitcoin-signet", "Bitcoin Signet", None, "BTC", 8, "ecdsa_secp256k1", True, 6, "Signet"),
+    ("bitcoin-regtest", "Bitcoin Regtest", None, "BTC", 8, "ecdsa_secp256k1", True, 1, "Regtest (local)"),
 ]
 
 # network_slug, symbol, name, decimals, standard, contract/mint/master, program,
@@ -41,6 +47,10 @@ ASSETS = [
     ("solana-devnet", "SOL", "Solana (devnet)", 9, "native", None, "", "native", "verified"),
     ("ton", "TON", "Toncoin", 9, "native", None, "", "native", "verified"),
     ("ton-testnet", "TON", "Toncoin (testnet)", 9, "native", None, "", "native", "verified"),
+    ("bitcoin", "BTC", "Bitcoin", 8, "native", None, "", "native", "verified"),
+    ("bitcoin-testnet", "BTC", "Bitcoin (testnet)", 8, "native", None, "", "native", "verified"),
+    ("bitcoin-signet", "BTC", "Bitcoin (signet)", 8, "native", None, "", "native", "verified"),
+    ("bitcoin-regtest", "BTC", "Bitcoin (regtest)", 8, "native", None, "", "native", "verified"),
     # USDT — verified issuer identities (decimals/classification differ per chain!)
     ("ethereum", "USDT", "Tether USD₮", 6, "ERC-20",
      "0xdAC17F958D2ee523a2206206994597C13D831ec7", "", "issuer_native", "verified"),

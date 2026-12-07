@@ -27,6 +27,10 @@ KNOWN_NETWORKS = {
     "solana-devnet",
     "ton",
     "ton-testnet",
+    "bitcoin",
+    "bitcoin-testnet",
+    "bitcoin-signet",
+    "bitcoin-regtest",
 }
 OPERATIONS = {"withdrawal", "sweep", "gas_topup", "consolidation"}
 MAX_INTENT_LIFETIME_SECONDS = 900

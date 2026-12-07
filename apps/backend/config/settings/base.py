@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "waas.modules.tron",
     "waas.modules.solana",
     "waas.modules.ton",
+    "waas.modules.bitcoin",
     "waas.modules.operations",
     "waas.modules.sweeps",
     "waas.modules.webhooks",

@@ -148,12 +148,15 @@ class TestProvisioningService:
         )
         # One address per seeded network, each the family address.
         networks = BlockchainNetwork.objects.all()
-        assert networks.count() == 10
+        assert networks.count() == 14  # +4 bitcoin (Phase 19, no derivation)
         addresses = {
             a.network.slug: a.address for a in Address.objects.filter(wallet=wallet)
         }
         assert len(addresses) == 10
         for slug, family in FAMILY_BY_SLUG.items():
+            if family == "bitcoin":
+                assert slug not in addresses  # Phase 19: no derivation yet
+                continue
             assert addresses[slug] == EXPECTED[family], slug
         assert AuditEvent.objects.filter(event_type="wallet.provisioned").count() == 1
 
