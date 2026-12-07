@@ -1,7 +1,8 @@
 # Blockchain Capability Matrix and Adapter Interface
 
 Status: Phase 0 — normative design. Chains: Ethereum, BSC,
-TRON, Solana, TON. Assets: native coin, USDT per chain, and
+TRON, Solana, TON; Bitcoin added gated/disabled Phase 19
+(see bitcoin.md + ADR 0010). Assets: native coin, USDT per chain, and
 arbitrary tokens meeting the adapter's token standards.
 
 ## 1. Asset identity rule (applies everywhere)

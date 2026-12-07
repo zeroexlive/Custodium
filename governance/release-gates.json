@@ -1,1 +1,187 @@
-{"chains":["ethereum","bsc","tron","solana","ton"],"description":"Custodium Phase 18 release gate registry. Every gate defaults to BLOCKED. A gate is satisfied only by a sealed evidence record (see scripts/release_gates.py) naming an approver, referencing evidence by URI + SHA-256, inside its validity window. Self-attestation cannot satisfy gates marked requires_independent_approver. This registry contains no evidence records and grants no approval; production signing stays OFF until every gate for a chain is satisfied AND a named written launch decision exists.","gates":[{"approver_roles":["independent-crypto-reviewer"],"evidence_required":["Signed reviewer report answering every question in docs/mpc/review/scope.md, mapped to exact pinned versions","Remediation + retest record showing no open critical/high findings","Explicit reviewer statement of what was NOT examined"],"id":"independent-crypto-review","max_evidence_age_days":365,"requires_independent_approver":true,"scope":"global","title":"Independent cryptographic review (cggmp24 alpha, FROST, authorization, peer identity)"},{"approver_roles":["independent-pentest-firm"],"evidence_required":["Pentest report with reproduction evidence and severity ratings (Engagement B, docs/mpc/review/rfp-package.md)","Retest record showing no open critical/high findings"],"id":"independent-pentest","max_evidence_age_days":365,"requires_independent_approver":true,"scope":"global","title":"Independent penetration test of the deployed-shape platform"},{"approver_roles":["qualified-legal-counsel"],"evidence_required":["Written counsel opinion naming each operating jurisdiction and custody licensing position","Recorded owner decision on jurisdictions where operation is permitted"],"id":"legal-compliance-review","max_evidence_age_days":365,"requires_independent_approver":true,"scope":"global","title":"Legal/compliance review for each operating jurisdiction"},{"approver_roles":["infrastructure-operator","independent-assessor"],"evidence_required":["Six-host (or approved equivalent) deployment record on real infrastructure with trust-domain separation","PostgreSQL backup + point-in-time restore drill record with measured RPO/RTO","Signer share backup/restore drill record per operator domain (no share material in the record)"],"id":"production-infra-backup-restore","max_evidence_age_days":180,"requires_independent_approver":false,"scope":"global","title":"Production infrastructure, backup/PITR and restore evidence on real hosts"},{"approver_roles":["ceremony-witness"],"evidence_required":["Witness-signed ceremony transcript: software hashes, group public keys/fingerprints, participants, timestamps (never share material)","Test-network quorum signature verification record from the ceremony"],"id":"key-ceremony-real-shares","max_evidence_age_days":365,"requires_independent_approver":true,"scope":"global","title":"Key ceremony executed with real shares under witness"},{"approver_roles":["incident-commander","independent-assessor"],"evidence_required":["Drill record executed against deployed-shape infrastructure: platform halt, scoped halts, evidence export, unhalt procedure","Post-drill action items with owners and closure state"],"id":"incident-drill-real","max_evidence_age_days":180,"requires_independent_approver":false,"scope":"global","title":"Incident-response drill on real infrastructure (synthetic tabletop does NOT satisfy)"},{"approver_roles":["release-manager"],"evidence_required":["pip-audit, npm audit and cargo audit outputs for the exact release lockfiles, no unresolved critical/high","SBOM + provenance manifest generated from the release lockfiles (scripts/generate_sbom.py)"],"id":"dependency-audit-clean","max_evidence_age_days":90,"requires_independent_approver":false,"scope":"global","title":"Dependency audits clean (Python, npm, Rust) with current SBOM/provenance"},{"approver_roles":["release-manager"],"evidence_required":["CI run URL/ID for the exact release commit: backend SQLite+PostgreSQL, dashboard, Rust, scans all green","Branch-protection settings record for main"],"id":"ci-green-protected","max_evidence_age_days":90,"requires_independent_approver":false,"scope":"global","title":"CI green on the release commit with branch protection (incl. PostgreSQL matrix)"},{"approver_roles":["chain-qualification-operator","independent-assessor"],"evidence_required":["Machine-readable harness evidence (tests/blockchain_testnets) for native + registered token: deposit, confirmation, ledger credit, withdrawal, approval, threshold signing, broadcast, settlement, sweep","Chain ID, transaction references, expected vs actual balances/fees, clean reconciliation; invalid asset/address, provider outage, duplicate and ambiguous-broadcast cases"],"id":"funded-testnet-qualification","max_evidence_age_days":180,"requires_independent_approver":false,"scope":"chain","title":"Funded testnet qualification for this chain (Phase 16 exit)"},{"approver_roles":["chain-qualification-operator","independent-assessor"],"evidence_required":["Per-chain limitation disposition record (e.g. TON A11: Wallet V5, jetton bounce settlement, storage-fee drift, masterchain finality; EVM stuck-tx/finalised gating; TRON solidified/energy; Solana durable nonce) — each item resolved with evidence or prohibited in code/config","Unsupported assets/operations list for this chain, enforced fail-closed"],"id":"chain-limitations-closed","max_evidence_age_days":180,"requires_independent_approver":false,"scope":"chain","title":"Chain-specific known limitations resolved or explicitly prohibited for this chain"},{"approver_roles":["owner"],"evidence_required":["Written pilot authorization naming tenant scope, per-transaction/daily caps, monitoring and rollback/stop criteria for this chain"],"id":"bounded-pilot-authorization","max_evidence_age_days":180,"requires_independent_approver":false,"scope":"chain","title":"Separately authorized bounded pilot for this chain (limits, monitoring, stop criteria)"},{"approver_roles":["owner"],"evidence_required":["Written decision naming the approver, date, chain, feature scope and the evidence records relied upon","This gate alone never launches a chain: the evaluator keeps the chain BLOCKED unless every other gate for the chain is also satisfied"],"id":"named-written-launch-decision","max_evidence_age_days":180,"requires_independent_approver":false,"scope":"chain","title":"Named, dated written launch decision for this chain"}],"schema_version":1}
+{
+  "chains": [
+    "ethereum",
+    "bsc",
+    "tron",
+    "solana",
+    "ton",
+    "bitcoin"
+  ],
+  "description": "Custodium Phase 18/19 release gate registry. Every gate defaults to BLOCKED. A gate is satisfied only by a sealed evidence record (see scripts/release_gates.py) naming an approver, referencing evidence by URI + SHA-256, inside its validity window. Self-attestation cannot satisfy gates marked requires_independent_approver. This registry contains no evidence records and grants no approval; production signing stays OFF until every gate for a chain is satisfied AND a named written launch decision exists.",
+  "gates": [
+    {
+      "approver_roles": [
+        "independent-crypto-reviewer"
+      ],
+      "evidence_required": [
+        "Signed reviewer report answering every question in docs/mpc/review/scope.md, mapped to exact pinned versions",
+        "Remediation + retest record showing no open critical/high findings",
+        "Explicit reviewer statement of what was NOT examined"
+      ],
+      "id": "independent-crypto-review",
+      "max_evidence_age_days": 365,
+      "requires_independent_approver": true,
+      "scope": "global",
+      "title": "Independent cryptographic review (cggmp24 alpha, FROST, authorization, peer identity)"
+    },
+    {
+      "approver_roles": [
+        "independent-pentest-firm"
+      ],
+      "evidence_required": [
+        "Pentest report with reproduction evidence and severity ratings (Engagement B, docs/mpc/review/rfp-package.md)",
+        "Retest record showing no open critical/high findings"
+      ],
+      "id": "independent-pentest",
+      "max_evidence_age_days": 365,
+      "requires_independent_approver": true,
+      "scope": "global",
+      "title": "Independent penetration test of the deployed-shape platform"
+    },
+    {
+      "approver_roles": [
+        "qualified-legal-counsel"
+      ],
+      "evidence_required": [
+        "Written counsel opinion naming each operating jurisdiction and custody licensing position",
+        "Recorded owner decision on jurisdictions where operation is permitted"
+      ],
+      "id": "legal-compliance-review",
+      "max_evidence_age_days": 365,
+      "requires_independent_approver": true,
+      "scope": "global",
+      "title": "Legal/compliance review for each operating jurisdiction"
+    },
+    {
+      "approver_roles": [
+        "infrastructure-operator",
+        "independent-assessor"
+      ],
+      "evidence_required": [
+        "Six-host (or approved equivalent) deployment record on real infrastructure with trust-domain separation",
+        "PostgreSQL backup + point-in-time restore drill record with measured RPO/RTO",
+        "Signer share backup/restore drill record per operator domain (no share material in the record)"
+      ],
+      "id": "production-infra-backup-restore",
+      "max_evidence_age_days": 180,
+      "requires_independent_approver": false,
+      "scope": "global",
+      "title": "Production infrastructure, backup/PITR and restore evidence on real hosts"
+    },
+    {
+      "approver_roles": [
+        "ceremony-witness"
+      ],
+      "evidence_required": [
+        "Witness-signed ceremony transcript: software hashes, group public keys/fingerprints, participants, timestamps (never share material)",
+        "Test-network quorum signature verification record from the ceremony"
+      ],
+      "id": "key-ceremony-real-shares",
+      "max_evidence_age_days": 365,
+      "requires_independent_approver": true,
+      "scope": "global",
+      "title": "Key ceremony executed with real shares under witness"
+    },
+    {
+      "approver_roles": [
+        "incident-commander",
+        "independent-assessor"
+      ],
+      "evidence_required": [
+        "Drill record executed against deployed-shape infrastructure: platform halt, scoped halts, evidence export, unhalt procedure",
+        "Post-drill action items with owners and closure state"
+      ],
+      "id": "incident-drill-real",
+      "max_evidence_age_days": 180,
+      "requires_independent_approver": false,
+      "scope": "global",
+      "title": "Incident-response drill on real infrastructure (synthetic tabletop does NOT satisfy)"
+    },
+    {
+      "approver_roles": [
+        "release-manager"
+      ],
+      "evidence_required": [
+        "pip-audit, npm audit and cargo audit outputs for the exact release lockfiles, no unresolved critical/high",
+        "SBOM + provenance manifest generated from the release lockfiles (scripts/generate_sbom.py)"
+      ],
+      "id": "dependency-audit-clean",
+      "max_evidence_age_days": 90,
+      "requires_independent_approver": false,
+      "scope": "global",
+      "title": "Dependency audits clean (Python, npm, Rust) with current SBOM/provenance"
+    },
+    {
+      "approver_roles": [
+        "release-manager"
+      ],
+      "evidence_required": [
+        "CI run URL/ID for the exact release commit: backend SQLite+PostgreSQL, dashboard, Rust, scans all green",
+        "Branch-protection settings record for main"
+      ],
+      "id": "ci-green-protected",
+      "max_evidence_age_days": 90,
+      "requires_independent_approver": false,
+      "scope": "global",
+      "title": "CI green on the release commit with branch protection (incl. PostgreSQL matrix)"
+    },
+    {
+      "approver_roles": [
+        "chain-qualification-operator",
+        "independent-assessor"
+      ],
+      "evidence_required": [
+        "Machine-readable harness evidence (tests/blockchain_testnets) for native + registered token: deposit, confirmation, ledger credit, withdrawal, approval, threshold signing, broadcast, settlement, sweep",
+        "Chain ID, transaction references, expected vs actual balances/fees, clean reconciliation; invalid asset/address, provider outage, duplicate and ambiguous-broadcast cases"
+      ],
+      "id": "funded-testnet-qualification",
+      "max_evidence_age_days": 180,
+      "requires_independent_approver": false,
+      "scope": "chain",
+      "title": "Funded testnet qualification for this chain (Phase 16 exit)"
+    },
+    {
+      "approver_roles": [
+        "chain-qualification-operator",
+        "independent-assessor"
+      ],
+      "evidence_required": [
+        "Per-chain limitation disposition record (e.g. TON A11: Wallet V5, jetton bounce settlement, storage-fee drift, masterchain finality; EVM stuck-tx/finalised gating; TRON solidified/energy; Solana durable nonce) \u2014 each item resolved with evidence or prohibited in code/config",
+        "Unsupported assets/operations list for this chain, enforced fail-closed"
+      ],
+      "id": "chain-limitations-closed",
+      "max_evidence_age_days": 180,
+      "requires_independent_approver": false,
+      "scope": "chain",
+      "title": "Chain-specific known limitations resolved or explicitly prohibited for this chain"
+    },
+    {
+      "approver_roles": [
+        "owner"
+      ],
+      "evidence_required": [
+        "Written pilot authorization naming tenant scope, per-transaction/daily caps, monitoring and rollback/stop criteria for this chain"
+      ],
+      "id": "bounded-pilot-authorization",
+      "max_evidence_age_days": 180,
+      "requires_independent_approver": false,
+      "scope": "chain",
+      "title": "Separately authorized bounded pilot for this chain (limits, monitoring, stop criteria)"
+    },
+    {
+      "approver_roles": [
+        "owner"
+      ],
+      "evidence_required": [
+        "Written decision naming the approver, date, chain, feature scope and the evidence records relied upon",
+        "This gate alone never launches a chain: the evaluator keeps the chain BLOCKED unless every other gate for the chain is also satisfied"
+      ],
+      "id": "named-written-launch-decision",
+      "max_evidence_age_days": 180,
+      "requires_independent_approver": false,
+      "scope": "chain",
+      "title": "Named, dated written launch decision for this chain"
+    }
+  ],
+  "schema_version": 1
+}

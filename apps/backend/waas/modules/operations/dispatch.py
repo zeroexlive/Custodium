@@ -13,6 +13,8 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from waas.modules.bitcoin import services as bitcoin_service
+from waas.modules.bitcoin.addresses import BITCOIN_NETWORK_SLUGS
 from waas.modules.evm import service as evm_service
 from waas.modules.evm.chains import EVM_NETWORK_SLUGS
 from waas.modules.evm.chains import resolve_chain as evm_chain
@@ -43,6 +45,8 @@ def family_of(network: BlockchainNetwork) -> str:
         return "solana"
     if network.slug in TON_NETWORK_SLUGS:
         return "ton"
+    if network.slug in BITCOIN_NETWORK_SLUGS:
+        return "bitcoin"
     raise ValueError(f"no chain family for network {network.slug}")
 
 
@@ -54,6 +58,8 @@ def default_provider(network: BlockchainNetwork):
         return TronProvider(tron_chain(network))
     if family == "solana":
         return SolanaProvider(solana_chain(network))
+    if family == "bitcoin":
+        return None  # no live provider in Phase 19; dispatch refuses
     return TonProvider(ton_chain(network))
 
 
@@ -154,6 +160,8 @@ def execute_transfer(
         return tron_service.execute_withdrawal(signer=factories.ecdsa_signer(), **kwargs)
     if family == "solana":
         return solana_service.execute_withdrawal(signer=factories.ed25519_signer(), **kwargs)
+    if family == "bitcoin":
+        return bitcoin_service.execute_withdrawal(signer=factories.ecdsa_signer(), **kwargs)
     return ton_service.execute_withdrawal(signer=factories.ed25519_signer(), **kwargs)
 
 
@@ -201,10 +209,13 @@ def confirm(chain_tx, *, network: BlockchainNetwork, factories: Factories = DEFA
         return tron_service.confirm_transaction(tx=chain_tx, provider=provider)
     if family == "solana":
         return solana_service.confirm_transaction(tx=chain_tx, provider=provider)
+    if family == "bitcoin":
+        return bitcoin_service.confirm_transaction(tx=chain_tx, provider=provider)
     return ton_service.confirm_transaction(tx=chain_tx, provider=provider)
 
 
 def chain_tx_model(family: str):
+    from waas.modules.bitcoin.models import BitcoinTransaction
     from waas.modules.evm.models import EvmTransaction
     from waas.modules.solana.models import SolanaTransaction
     from waas.modules.ton.models import TonTransaction
@@ -215,6 +226,7 @@ def chain_tx_model(family: str):
         "tron": TronTransaction,
         "solana": SolanaTransaction,
         "ton": TonTransaction,
+        "bitcoin": BitcoinTransaction,
     }[family]
 
 
@@ -225,6 +237,8 @@ def chain_tx_hash(chain_tx, family: str) -> str:
         return chain_tx.tx_id
     if family == "solana":
         return chain_tx.signature
+    if family == "bitcoin":
+        return chain_tx.txid
     return chain_tx.tx_hash or chain_tx.external_message_hash
 
 
@@ -235,4 +249,6 @@ def chain_tx_fee(chain_tx, family: str) -> int | None:
         return chain_tx.fee_sun
     if family == "solana":
         return chain_tx.fee_lamports
+    if family == "bitcoin":
+        return chain_tx.fee_sat
     return chain_tx.total_fees_nano

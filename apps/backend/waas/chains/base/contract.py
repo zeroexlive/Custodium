@@ -46,6 +46,13 @@ CAPABILITIES = (
         ("token-extensions program", "durable nonce", "v0 loaded addresses"),
     ),
     ChainCapability(
+        "bitcoin", "bitcoin", "bitcoin-testnet", "ecdsa_secp256k1",
+        "fee_sat_from_vsize*rate (intent ceiling)",
+        "confirmations_required count (6)",
+        ("taproot/schnorr signing", "mainnet activation",
+         "live deposit indexing", "cpfp", "batch payouts"),
+    ),
+    ChainCapability(
         "ton", "ton", "ton-testnet", "ed25519",
         "gross_attach_or_native_reserve (weaker, A11)",
         "masterchain reference recorded, not gated",

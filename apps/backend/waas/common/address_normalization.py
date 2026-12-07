@@ -30,6 +30,10 @@ FAMILY_BY_SLUG = {
     "solana-devnet": "solana",
     "ton": "ton",
     "ton-testnet": "ton",
+    "bitcoin": "bitcoin",
+    "bitcoin-testnet": "bitcoin",
+    "bitcoin-signet": "bitcoin",
+    "bitcoin-regtest": "bitcoin",
 }
 
 
@@ -127,11 +131,32 @@ def normalize_ton(raw: str) -> str:
     return f"{workchain}:{account_hash}"
 
 
+def normalize_bitcoin(raw: str) -> str:
+    """Validate as a Bitcoin address on some known network.
+
+    Network-specific mismatch checks happen in
+    waas.modules.bitcoin.addresses.parse_address at use sites;
+    blacklist matching canonicalises bech32 to lowercase.
+    """
+    from waas.modules.bitcoin.addresses import NETWORKS, parse_address
+
+    value = raw.strip()
+    for slug in NETWORKS:
+        try:
+            parse_address(value, slug)
+        except ValueError:
+            continue
+        return value.lower() if "1" in value and value.split("1")[0].lower() in (
+            "bc", "tb", "bcrt") else value
+    raise ValueError("Invalid Bitcoin address")
+
+
 _NORMALIZERS = {
     "evm": normalize_evm,
     "tron": normalize_tron,
     "solana": normalize_solana,
     "ton": normalize_ton,
+    "bitcoin": normalize_bitcoin,
 }
 
 

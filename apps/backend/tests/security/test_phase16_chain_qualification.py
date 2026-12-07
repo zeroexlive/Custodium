@@ -132,12 +132,14 @@ def test_solana_fee_bound_includes_rent_and_priority() -> None:
 
 
 def test_adapter_contract_covers_five_chains() -> None:
+    # Phase 19 added bitcoin (disabled) to the contract registry.
     assert [c.network for c in CAPABILITIES] == [
-        "ethereum", "bsc", "tron", "solana", "ton"]
+        "ethereum", "bsc", "tron", "solana", "bitcoin", "ton"]
     assert capability_for("ton-testnet").family == "ton"
     assert capability_for("bsc").testnet_network == "bsc-testnet"
+    assert capability_for("bitcoin-testnet").family == "bitcoin"
     with pytest.raises(ValueError):
-        capability_for("bitcoin")
+        capability_for("dogecoin")
     assert classify_broadcast_error(TimeoutError()) == "ambiguous"
 
 
