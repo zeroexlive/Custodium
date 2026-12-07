@@ -81,7 +81,8 @@ GitHub: `zeroexlive/Custodium`. Owner: William (GitHub `zeroexlive`).
 | 16 | Five-chain qualification (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-16-chain-qualification`, merged PR #33 (`0770340`); exit NOT met — funded testnet qualification blocked, A11 partial. Not Security Reviewed / Production Approved; signing disabled |
 | 17 | Enterprise Console, Developer Platform & Operations (v2.0) | Implemented + Tested locally 2026-12-07 on branch `phase-17-console-sdk-ops` (Operations console GUI, Python/TS SDKs, OpenAPI contract, metrics; browser E2E/screenshot unrun — no browser in cell, exit not fully met). Not Security Reviewed / Production Approved; signing disabled |
 | 18 | Release Governance (v2.0) | Governance machinery Implemented + Tested locally 2026-12-07 on branch `phase-18-release-governance` (gate registry/evaluator, SBOM/provenance, RFP package, synthetic tabletops); exit NOT met — all chains BLOCKED, external gates open. Not Security Reviewed / Production Approved; signing disabled |
-| 19–20 | Bitcoin (gated) → AML/KYT (approval-gated) | Planned; both require explicit owner approval before implementation |
+| 19 | Bitcoin/UTXO (gated) | Implemented + Tested locally 2026-12-07 on branch `phase-19-bitcoin-utxo` (ADR 0010, P2WPKH-only design, registry disabled, mainnet refused, gates BLOCKED); exit NOT met — Core regtest/live testnet/MPC signing/review open. Not Security Reviewed / Production Approved; signing disabled |
+| 20 | AML/KYT (approval-gated) | Planned; requires explicit owner approval of ADR/provider/jurisdiction before implementation |
 
 ## Environment notes (this dev VM, 2026-11-12)
 
@@ -1875,3 +1876,26 @@ a separate written approval decision; neither exists.
   Approved, production signing OFF, no mainnet/real funds.
   Phase 19 (Bitcoin) and Phase 20 (AML/KYT) each require explicit
   owner approval before implementation.
+
+### 2026-12-07 — Phase 19 Bitcoin/UTXO (gated, disabled)
+- Owner approved starting Phase 19 and confirmed run/test/edit
+  locally after an execution-risk notice; no mainnet approval.
+  ADR 0010 + threat model; P2WPKH-only initial spend design;
+  bitcoin/testnet/signet/regtest seeded planned + disabled;
+  mainnet dispatch refused unconditionally, testnet execution
+  refused while disabled; BIP-173/350 + Base58Check address
+  validation; persistent UTXOs + deterministic coin selection
+  (integer sat/vB, dust); unsigned-tx construction with
+  bound-intent tamper refusal; deposit indexer double
+  (confirmations/dedup/reorg); bitcoin added to release gates
+  (all BLOCKED, evaluator exit 2). Provisioning skips Bitcoin
+  address derivation pending compatibility + review.
+- Verified: backend SQLite 314 passed / 7 skipped; PostgreSQL
+  (local pgserver) 321 passed / 0 skipped; ruff clean on touched
+  paths; makemigrations --check clean (bitcoin 0001 added).
+- NOT verified / exit NOT met: Bitcoin Core regtest cross-check,
+  live testnet/signet funded qualification, MPC Bitcoin sighash
+  signing, PSBT interop, batch/consolidation execution,
+  backup/restore, independent review, mainnet approval.
+  Production signing OFF. Phase 20 AML/KYT remains
+  approval-gated (ADR/provider/jurisdiction).
